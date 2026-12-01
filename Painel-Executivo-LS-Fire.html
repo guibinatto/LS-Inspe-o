@@ -4601,6 +4601,8 @@ function corpoEmailTxt(g,nLin){
     ...(aj.length?[`NEGÓCIOS A AJUSTAR (${aj.length}) — referência | cliente | valor | previsão → o que fazer:`,
       ...mostra.map(n=>`- ${refNeg(n)} | ${String(n.cli).slice(0,30)} | ${fmtCompacto(n.vNum||0)} | ${n.dtPrev?fmtData(n.dtPrev):'sem data'} → ${ajustesCurto(n).join('; ')}`),
       ...(aj.length>mostra.length?[`... e mais ${aj.length-mostra.length} (lista completa no painel / planilha).`]:[]),'']:[]),
+    ...((pc=>pc.length?[`PERDAS A CONFIRMAR A DATA (${pc.length}) — o botão Perdido não pede a data; se a perda foi antes do clique, preencha o campo "Data da Perda" no negócio:`,
+      ...pc.slice(0,15).map(o=>`- ${refNeg(o.x)} | ${String(o.x.cli).slice(0,30)} | ${fmtCompacto(o.x.vNum||0)} → ${o.mot}`),...(pc.length>15?[`... e mais ${pc.length-15}.`]:[]),'']:[])(perdasAConfirmar(g.nome))),
     'Por favor, faça os ajustes no Ploomes e responda este e-mail confirmando, em cada linha, o status, a nova data e o valor.','','Obrigado!'].join('\n'); }
 /* Enviar: abre a janela do e-mail (mailto) já com destinatário, assunto da
    semana, diagnóstico e a lista dos negócios a ajustar — sem colar nada. O
@@ -6106,13 +6108,24 @@ const estaParado=n=>(n.diasEst||0)>(num(CFG.parParado)||30);
    Conferido em 01/12/26: nos negócios abertos, criação + duração = o dia da carga; nos 77 perdidos,
    datas espalhadas de ago a dez e nunca depois da última atualização. Se a conta der fora do intervalo
    criação…última atualização, volta para a regra antiga (sem data confiável). */
+/* dia em que o negócio foi encerrado no Ploomes (botão Perdido): FinishDate; sem ele, criação + duração */
+function fechPloomes(x){ const dia=d=>d?_d(d.getFullYear(),d.getMonth(),d.getDate()):null, cri=dia(x.dtCri); let fe=dia(x.dtFech);
+  if(!fe&&cri&&x.dur!=null&&x.dur!==''){ const n=Number(x.dur); if(isFinite(n)&&n>=0){ const d=_d(cri.getFullYear(),cri.getMonth(),cri.getDate()+Math.round(n)); if(!(x.dtAtu&&d>x.dtAtu))fe=d; } }
+  return fe; }
+/* Perdas a confirmar a data: o botão Perdido não pede a "Data da Perda". Entram as perdas do Ploomes
+   encerradas nos últimos 30 dias com o campo vazio (a data usada é a do clique: se a perda foi antes,
+   o vendedor ajusta) e as com a data informada DEPOIS do clique (o painel ignora: provável erro). */
+function perdasAConfirmar(vend){ const R=hoje(), ini=addDias(R,-30), dia=d=>d?_d(d.getFullYear(),d.getMonth(),d.getDate()):null;
+  return (M.negocios||[]).filter(x=>x.fonte==='Ploomes'&&x.perdido&&(!vend||x.resp===vend)&&(!EST.div||x.div===EST.div)).map(x=>{ const fe=fechPloomes(x), inf=dia(x.dtPerdaInf);
+    if(inf&&fe&&inf>fe)return {x,fe,inf,mot:`Data da Perda (${fmtData(inf)}) depois do clique em Perdido (${fmtData(fe)}): corrigir para a data real`};
+    if(!inf&&fe&&fe>=ini)return {x,fe,inf:null,mot:`marcado como perdido em ${fmtData(fe)} sem Data da Perda: se a perda foi antes, preencher`};
+    return null; }).filter(Boolean).sort((a,b)=>b.fe-a.fe); }
 function dataPerdaPloomes(x){ if(x.fonte!=='Ploomes')return null;
   /* fica a MENOR entre: a "Data da Perda" informada pelo vendedor (editável, para quando o botão Perdido foi
      clicado depois da perda real) e o fechamento no Ploomes (FinishDate; sem ele, criação + duração, que dá o
      mesmo dia). A informada só não vale se for antes da criação do negócio. */
   const dia=d=>d?_d(d.getFullYear(),d.getMonth(),d.getDate()):null, cri=dia(x.dtCri), inf=dia(x.dtPerdaInf);
-  let fe=dia(x.dtFech);
-  if(!fe&&cri&&x.dur!=null&&x.dur!==''){ const n=Number(x.dur); if(isFinite(n)&&n>=0){ const d=_d(cri.getFullYear(),cri.getMonth(),cri.getDate()+Math.round(n)); if(!(x.dtAtu&&d>x.dtAtu))fe=d; } }
+  const fe=fechPloomes(x);
   const infOk=inf&&(!cri||inf>=cri)?inf:null;
   if(infOk&&fe)return infOk<fe?infOk:fe;
   return infOk||fe||null; }
@@ -10785,6 +10798,10 @@ VISTA.supervisao=function(){
   h+=`<div class="chips-al"><span class="chip" role="button" tabindex="0" onclick="abrirLista('passosV')">Atividades vencidas <b>${passosV.length}</b></span>
     ${adiados?`<span class="chip" role="button" tabindex="0" onclick="abrirLista('adiados')">Previsões adiadas <b>${adiados.length}</b></span>`:`<span class="chip" title="${esc(MSG_SEM_HIST())}">Previsões adiadas <b>—</b> <small>sem histórico</small></span>`}
     <span class="chip" role="button" tabindex="0" onclick="abrirLista('contas')">Contas importantes sem acompanhamento <b>${contas.length}</b></span>
+    ${(()=>{ const pc=perdasAConfirmar(EST.vend); regLista('perdConf','Filtro: perdas do Ploomes a confirmar a data — encerradas nos últimos 30 dias sem a "Data da Perda", ou com ela depois do clique em Perdido',
+      pc.map(o=>[lnkNeg(o.x,`<b>${esc(String(o.x.cli).slice(0,38))}</b>`),esc(nomeCurto(o.x.resp)||'—'),esc(o.x.div||'—'),fmtBRL(o.x.vNum||0),esc(motivoPerda(o.x)),fmtData(o.fe),o.inf?fmtData(o.inf):'<span class="nd-m">vazia</span>',`<small>${esc(o.mot)}</small>`]),
+      ['Cliente','Vendedor','Div.','Valor','Motivo','Clicado em Perdido','Data da Perda','O que fazer']);
+      return `<span class="chip" role="button" tabindex="0" onclick="abrirLista('perdConf')" title="Perdas do Ploomes sem a Data da Perda (o botão Perdido não pede a data). Se a perda foi antes do clique, o vendedor preenche e o painel usa a menor data.">Perdas a confirmar a data <b>${pc.length}</b></span>`; })()}
     <span class="chip" role="button" tabindex="0" onclick="abrirLista('crit')">Negócios críticos <b>${crit.length}</b></span>
     ${(()=>{ try{ const B=biModelo(), n=B.C.filter(c=>!c.temCtr).length; return n?`<span class="chip" role="button" tabindex="0" onclick="irTela('baseinst')" title="Clientes que compraram equipamento e não têm contrato de inspeção/manutenção">Base instalada sem contrato <b>${fmtN(n)}</b></span>`:''; }catch(e){ return ''; } })()}</div><div class="drill" id="sup-lista"></div>`;
   /* execução e resultado por semana ISO (últimas 8) — duas escalas em dois gráficos */
