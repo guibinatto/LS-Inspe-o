@@ -431,3 +431,5 @@ Só a tarefa publica.
 ## Data da perda no Ploomes (v2026.12-1)
 
 O Ploomes não exporta a data em que o negócio foi perdido, mas a "Duração" (Length) para de contar quando ele é fechado. `dataPerdaPloomes` usa criação + duração (±1 dia) como data da perda; `dataPerda` a usa antes da última atualização. Conferido em 01/12/26: nos abertos, criação + duração = dia da carga; nos 77 perdidos, datas de ago a dez, nunca depois da última atualização. Sem duração (ou com data depois da última atualização), vale a regra v2026.11-3 (perda sem data confiável).
+
+Atualização (01/12/26): a coleta passou a trazer `Data de fechamento` (FinishDate do negócio no Ploomes, data e hora em que foi ganho/perdido) e `Data da perda informada` (campo personalizado "Data da Perda", chave lida pelo nome). Ordem em `dataPerdaPloomes`: data informada, se não for depois do fechamento nem antes da criação → data de fechamento → criação + duração → regra v2026.11-3. Data informada depois do fechamento (ex.: preenchida com o dia do lançamento) é ignorada.

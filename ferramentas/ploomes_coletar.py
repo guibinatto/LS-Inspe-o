@@ -164,6 +164,9 @@ def main(pasta):
     QP['vazaoNom'] = porNome.get('Vazão Nominal bomba | Curva de desempenho', '')
     QP['vazaoProj'] = porNome.get('Vazão de proj./ oper. | Curva de Desempenho', '')
     QP['pressao'] = porNome.get('Pressão diferencial | Curva de Desempenho', '')
+    # campo "Data da Perda" do negócio (criado em dez/26): chave lida pelo nome
+    fd = get('Fields', {'$select': 'Name,Key,EntityId', '$filter': 'EntityId eq 2'}).get('value', [])
+    D['dtPerda'] = next((f['Key'] for f in fd if (f.get('Name') or '').strip().lower() == 'data da perda'), '')
 
     # ---------- propostas (todas as revisões) ----------
     quotes = todos('Quotes', {'$expand': "OtherProperties,Owner($select=Name),Person($select=Name),Template($select=Name),"
@@ -193,6 +196,8 @@ def main(pasta):
             'Norma': op(d, D['norma']), 'Valor': d.get('Amount'),
             'Condição de Pagamento da Proposta': op(lq, Q['condPag']) if lq else None,
             'Data de criação': dt(d.get('CreateDate')), 'Última atualização': dt(d.get('LastUpdateDate')),
+            'Data de fechamento': dt(d.get('FinishDate')),
+            'Data da perda informada': op(d, D['dtPerda']) if D.get('dtPerda') else None,
             'Dias no estágio': d.get('DaysInStage'), 'Duração': d.get('Length'), 'Agente de negócio': op(d, D['agente']),
             'Número do pedido': op(d, D['pedido']), 'Comissão Vendedor %': op(d, D['comissao']),
             'Motivo de perda': nome(d, 'LossReason', 'Name'), 'Segmento do Cliente': nome(d, 'Contact', 'LineOfBusiness', 'Name'),

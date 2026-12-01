@@ -1526,6 +1526,7 @@ const CAMPOS={
   condPagamento:['condicao de pagamento da proposta','condicao de pagamento','cond pagamento','forma de pagamento'],
   dataCriacao:['data de criacao','data criacao','criado em','data de cadastro'],
   atualizacao:['ultima atualizacao','atualizado em','data de atualizacao'],
+  dtFechamento:['data de fechamento','data de finalizacao'],dtPerdaInf:['data da perda informada','data da perda'],
   diasEstagio:['dias no estagio','dias estagio'],duracao:['duracao','duracao dias','dias'],
   cidade:['cidade da obra','cidade','municipio'],uf:['estado da obra','estado','uf'],
   cidadeCli:['cidade do cliente'],
@@ -1844,7 +1845,7 @@ function construir(){
   ETAPAS={};
   M.negocios.forEach(n=>{
     n.fonte='Ploomes'; n.vNum=num(n.valor)||0;
-    n.dtCri=data(n.dataCriacao); n.dtAtu=data(n.atualizacao); n.dtPrev=data(n.previsao);
+    n.dtCri=data(n.dataCriacao); n.dtAtu=data(n.atualizacao); n.dtFech=data(n.dtFechamento); n.dtPerdaInf=data(n.dtPerdaInf); n.dtPrev=data(n.previsao);
     n.dtConv=data(n.dtConversao);          /* data em que o negócio virou pedido no Ploomes */
     n.diasEst=num(n.diasEstagio); n.dur=num(n.duracao); n.comiss=num(n.comissao);
     n.mkts=String(n.marcadores||'').split(';').map(s=>s.trim()).filter(Boolean);
@@ -6105,10 +6106,16 @@ const estaParado=n=>(n.diasEst||0)>(num(CFG.parParado)||30);
    Conferido em 01/12/26: nos negócios abertos, criação + duração = o dia da carga; nos 77 perdidos,
    datas espalhadas de ago a dez e nunca depois da última atualização. Se a conta der fora do intervalo
    criação…última atualização, volta para a regra antiga (sem data confiável). */
-function dataPerdaPloomes(x){ if(x.fonte!=='Ploomes'||!x.dtCri||x.dur==null||x.dur==='')return null; const n=Number(x.dur); if(!isFinite(n)||n<0)return null;
+function dataPerdaPloomes(x){ if(x.fonte!=='Ploomes')return null;
+  /* 1) "Data da Perda" preenchida pelo vendedor — vale se não for depois do fechamento no Ploomes (a perda não
+     acontece depois de registrada); 2) data de fechamento do Ploomes (FinishDate); 3) criação + duração */
+  const dia=d=>d?_d(d.getFullYear(),d.getMonth(),d.getDate()):null, fe=dia(x.dtFech), inf=dia(x.dtPerdaInf);
+  if(inf&&(!fe||inf<=fe)&&(!x.dtCri||inf>=dia(x.dtCri)))return inf;
+  if(fe)return fe;
+  if(!x.dtCri||x.dur==null||x.dur==='')return null; const n=Number(x.dur); if(!isFinite(n)||n<0)return null;
   const d=_d(x.dtCri.getFullYear(),x.dtCri.getMonth(),x.dtCri.getDate()+Math.round(n)); return x.dtAtu&&d>x.dtAtu?null:d; }
 function dataPerda(x){ if(x.dtFim)return {dt:x.dtFim,aprox:false}; if(x.dtVenda)return {dt:x.dtVenda,aprox:false};
-  const dp=dataPerdaPloomes(x); if(dp)return {dt:dp,aprox:false,base:'criação + duração no Ploomes'};
+  const dp=dataPerdaPloomes(x); if(dp)return {dt:dp,aprox:false,base:x.dtPerdaInf&&+dp===+_d(x.dtPerdaInf.getFullYear(),x.dtPerdaInf.getMonth(),x.dtPerdaInf.getDate())?'data da perda informada':x.dtFech?'fechamento no Ploomes':'criação + duração no Ploomes'};
   if(x.dtAtu)return {dt:x.dtAtu,aprox:true,base:'última atualização'}; return {dt:x.dtCri||x.dt||null,aprox:true,base:'criação'}; }
 /* ---------- perdas sem data confiável (regras v2026.11-3) ----------
    O Ploomes não exporta a data da perda: o painel só sabe que ela aconteceu entre a criação do
