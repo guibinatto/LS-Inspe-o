@@ -427,3 +427,7 @@ Só a tarefa publica.
 - **Curva ABC em quantidade** (`PRD.abcPor='un'`): mesma curva, pesada pelas unidades, só com equipamentos vendáveis; rótulo "CÓDIGO · produto".
 - **Relatórios**: rG (Consolidado anual) leva KPIs, famílias, ABC, motobombas e cotado × vendido; rE (Fechamento mensal) e rF (Revisão trimestral) levam famílias e cotado × vendido. Capítulo próprio "Produtos e mix" (`REL_CAPS`/`REL_SEC_CAP`). O bloco `prd-fam` é só o título — os relatórios usam `q:prd-fam`, para o título não ficar sozinho no pé da página.
 - **Apresentação "Como estamos"**: capítulo `mix` (famílias por valor, equipamentos em unidades e três números), nos modelos Anual, Trimestral, Mensal e Personalizada.
+
+## Data da perda no Ploomes (v2026.12-1)
+
+O Ploomes não exporta a data em que o negócio foi perdido, mas a "Duração" (Length) para de contar quando ele é fechado. `dataPerdaPloomes` usa criação + duração (±1 dia) como data da perda; `dataPerda` a usa antes da última atualização. Conferido em 01/12/26: nos abertos, criação + duração = dia da carga; nos 77 perdidos, datas de ago a dez, nunca depois da última atualização. Sem duração (ou com data depois da última atualização), vale a regra v2026.11-3 (perda sem data confiável).

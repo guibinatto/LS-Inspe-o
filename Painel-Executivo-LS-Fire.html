@@ -4319,7 +4319,7 @@ function secEvolucao(){
       <div class="cx bx"><canvas id="evo-i-${d}"></canvas></div><div class="drill" id="dr-evo-${d}"></div><div class="drill" id="dr-evo-i-${d}"></div></div>`; });
   h+=`</div><div class="nota">Negócios criados contam o Ploomes e o histórico OMIE pela data de criação; propostas existem no Ploomes desde jul/2026. Interação sem negócio ligado vai para a divisão do cliente ou, sem ela, para a divisão principal do vendedor.</div>`;
   return h; }
-/* data da perda: desfecho; no Ploomes, a última atualização (aproximação — ver dataPerda) */
+/* data da perda: desfecho; no Ploomes, criação + duração (ver dataPerda) */
 const noAnoPerda=x=>perdaNoPeriodo(x,PER);
 
 /* aviso de conferência: o total do mês é a planilha oficial; a soma dos pedidos confere */
@@ -5516,14 +5516,14 @@ function perdasCorpo(){
   /* ciclo de venda: da criação da oportunidade até a decisão, nos decididos do ano.
      Ploomes é curto (desde jul/2026: só fecharam os rápidos); o histórico OMIE tem
      oportunidades cadastradas no dia do fechamento. As duas fontes lado a lado; o
-     tempo até perder só existe no OMIE (o Ploomes não exporta a data da perda). */
+     tempo até perder só aparece no OMIE (no Ploomes a data da perda vem da duração — ver dataPerda). */
   { const C=cicloVenda(), st=a=>a.length?`${fD(med(a))} dias`:'—', md=a=>a.length?`mediana ${fD(kMediana(a),0)} · ${fmtN(a.length)}`:'sem registros no recorte';
     const rz=C.om.length&&C.omP.length?med(C.omP)/med(C.om):null;
     h+=sec('Ciclo de venda','Dias da criação da oportunidade até a decisão, nos negócios decididos do recorte. <b>Até ganhar</b> = até o pedido; <b>até perder</b> = até a perda ser registrada. A base ainda é curta: no Ploomes (desde jul/2026) só fecharam os negócios rápidos, e no OMIE parte das oportunidades foi cadastrada no próprio dia do fechamento — projetos grandes de SEQ tendem a levar mais.','perd-ciclo');
     h+=`<div class="g g4 kpis-2">
      ${kpi('Até ganhar · Ploomes',st(C.pl),`${md(C.pl)} ganhos<span class="l2">${DIVS.map(d=>`${d} <b>${C.plDiv[d].length?fD(med(C.plDiv[d]))+' d':'—'}</b>`).join(' · ')} · desde jul/2026</span>`,'ok')}
      ${kpi('Até ganhar · histórico OMIE',st(C.om),`${md(C.om)} ganhos<span class="l2">criação da oportunidade ao ganho, no OMIE</span>`,'ok')}
-     ${kpi('Até perder · histórico OMIE',st(C.omP),`${md(C.omP)} perdas<span class="l2">o Ploomes não exporta a data da perda</span>`,'err')}
+     ${kpi('Até perder · histórico OMIE',st(C.omP),`${md(C.omP)} perdas<span class="l2">criação da oportunidade à perda, no OMIE</span>`,'err')}
      ${kpi('Perder × ganhar',rz==null?'—':`${fD(rz)}x`,rz==null?'':rz>=1.2?`perder leva ${fD(rz)} vezes o tempo de ganhar, no OMIE<span class="l2">negócio que se arrasta tende a ser perdido: encerrar antes libera o time</span>`:rz<=0.8?`as perdas saem mais rápido que os ganhos, no OMIE`:`ganhar e perder levam tempo parecido, no OMIE<span class="l2">${fmtN(C.omP.length)} perdas com data: base pequena</span>`,rz!=null&&rz>1.2?'ale':'neutro')}
     </div>`; }
   const motivo=x=>motivoPerda(x), _motivoAntigo=x=>{ const m=x.motivoTxt||x.motivoPerda||x.motivo; const s=String(m||'').trim();
@@ -6100,7 +6100,15 @@ VISTA.clientes=function(){
 const estaParado=n=>(n.diasEst||0)>(num(CFG.parParado)||30);
 /* data da perda: desfecho registrado (OMIE) ou, no Ploomes — que não exporta a
    data da perda —, a última atualização do negócio, MARCADA como aproximação */
+/* data da perda no Ploomes (v2026.12-1): a API não traz a data em que o negócio foi perdido, mas a
+   "Duração" (Length) para de contar quando ele é fechado — criação + duração = dia da perda (±1 dia).
+   Conferido em 01/12/26: nos negócios abertos, criação + duração = o dia da carga; nos 77 perdidos,
+   datas espalhadas de ago a dez e nunca depois da última atualização. Se a conta der fora do intervalo
+   criação…última atualização, volta para a regra antiga (sem data confiável). */
+function dataPerdaPloomes(x){ if(x.fonte!=='Ploomes'||!x.dtCri||x.dur==null||x.dur==='')return null; const n=Number(x.dur); if(!isFinite(n)||n<0)return null;
+  const d=_d(x.dtCri.getFullYear(),x.dtCri.getMonth(),x.dtCri.getDate()+Math.round(n)); return x.dtAtu&&d>x.dtAtu?null:d; }
 function dataPerda(x){ if(x.dtFim)return {dt:x.dtFim,aprox:false}; if(x.dtVenda)return {dt:x.dtVenda,aprox:false};
+  const dp=dataPerdaPloomes(x); if(dp)return {dt:dp,aprox:false,base:'criação + duração no Ploomes'};
   if(x.dtAtu)return {dt:x.dtAtu,aprox:true,base:'última atualização'}; return {dt:x.dtCri||x.dt||null,aprox:true,base:'criação'}; }
 /* ---------- perdas sem data confiável (regras v2026.11-3) ----------
    O Ploomes não exporta a data da perda: o painel só sabe que ela aconteceu entre a criação do
@@ -9385,7 +9393,7 @@ const DIC_IND=[
  ['Novas oportunidades','Negócios criados no período.','Ploomes — negócios','data de criação do negócio','qtd e R$','contagem de negócios com criação no período','responsável do negócio','Ploomes desde jul/2026','o export só traz negócios ainda presentes no CRM.'],
  ['Propostas emitidas','Propostas (última revisão conta uma vez) emitidas no período.','Ploomes — propostas e cabeçalho','data da proposta (emissão)','qtd e R$','contagem de códigos de proposta com data no período','responsável da proposta / negócio','Ploomes desde jul/2026','revisões não somam de novo.'],
  ['Negócios ganhos','Negócios convertidos em pedido no período.','Ploomes + histórico OMIE','data de conversão / venda','qtd e R$','contagem com data de conversão no período','responsável do negócio','2025 em diante','—'],
- ['Negócios perdidos','Negócios encerrados como perdidos no período.','Ploomes + histórico OMIE','data do desfecho; no Ploomes, última atualização (aproximada)','qtd e R$','contagem com data de perda no período','responsável do negócio','2025 em diante','Ploomes não exporta a data da perda: marcado como aproximado.'],
+ ['Negócios perdidos','Negócios encerrados como perdidos no período.','Ploomes + histórico OMIE','data do desfecho; no Ploomes, criação + duração do negócio','qtd e R$','contagem com data de perda no período','responsável do negócio','2025 em diante','Ploomes não exporta a data da perda: marcado como aproximado.'],
  ['Conversão dos decididos','Ganhos sobre decididos (ganhos + perdidos) do período.','Ploomes + histórico OMIE','datas de ganho e de perda','%','ganhos ÷ (ganhos + perdidos), em quantidade e em valor — recalculado para o período inteiro, nunca média de taxas','responsável do negócio','idem','abertos não entram: não são perdas. Perdas sem data confiável (Ploomes) só entram em recortes de um ano inteiro; em mês, trimestre e semana a conversão fica "incompleta". Sem perdas registradas, sem data de abertura ou com a abertura no próprio fechamento: "sem base comparável".'],
  ['Ciclo comercial','Mediana de dias entre a criação e a conversão dos negócios ganhos no período.','Ploomes + histórico OMIE','data de conversão','dias','mediana(conversão − criação)','responsável do negócio','idem','negócio criado antes do CRM atual tem a criação do histórico.'],
  ['Interações registradas','Contatos registrados (ligação, e-mail, WhatsApp, reunião, visita, registro simples).','Ploomes — interações','data da interação','qtd','contagem sem duplicar (mesma conta, dia, tipo, descrição e proposta = uma)','responsável do negócio ou da conta — o export não identifica quem executou','Ploomes desde mai/2026','não há tarefas planejadas no export: cumprimento de agenda não é calculável a partir do Ploomes.'],
@@ -11315,7 +11323,8 @@ function relMetodologia(){
    ['Pipeline','Posição de carteira no último export do Ploomes (não é recortado pelo período). A distribuição por estágio é estoque, não taxa de conversão; a conversão entre etapas não pode ser calculada (o export não traz o histórico de etapas).'],
    ['Saldo a faturar',`${sf.fonte}. A previsão de faturamento usa a data de ENTREGA do Controle como aproximação (a carteira não traz data de faturamento). Contratos recorrentes (${fmtN(sf.contratos.length)}) não têm cronograma e não são alocados num mês.`],
    ['Conversão',`Win rate = ganhos ÷ (ganhos + perdidos) dos negócios decididos no período (Ploomes + histórico OMIE). O gráfico "Win rate por mês" e a tabela "Evolução dentro do período" usam a mesma base: ganho pela data da venda, perda pela data do desfecho.`],
-   ['Perdas sem data confiável (v2026.11-3)',`O Ploomes não exporta a data da perda; só se sabe que ela aconteceu entre a criação do negócio e a última atualização. ${fmtN((F.perd||[]).filter(x=>dataPerda(x).aprox&&perdaNoPeriodo(x,PER)).length)} perdas do período estão nessa situação. Recorte de um ano inteiro (ano, acumulado do ano, "Tudo"): entram, pelo ano da última atualização. Recortes menores (mês, trimestre, semana) e séries mensais: ficam fora da contagem; o mês ou trimestre em que podem ter acontecido aparece com conversão "incompleta" (sem ponto no gráfico), em vez de uma taxa enviesada. Antes, todas caíam no mês da última atualização (nov/26: 74 perdas) e o gráfico usava a data de criação — por isso divergiam.`],
+   ['Data da perda no Ploomes (v2026.12-1)',`O Ploomes não exporta a data da perda, mas a "Duração" do negócio para de contar quando ele é fechado: a data da perda é a criação + a duração (±1 dia). Assim cada perda cai no mês em que aconteceu. Só quando essa conta não fecha (sem duração, ou data depois da última atualização) vale a regra abaixo.`],
+   ['Perdas sem data confiável (v2026.11-3)',`Sem a duração, só se sabe que ela aconteceu entre a criação do negócio e a última atualização. ${fmtN((F.perd||[]).filter(x=>dataPerda(x).aprox&&perdaNoPeriodo(x,PER)).length)} perdas do período estão nessa situação. Recorte de um ano inteiro (ano, acumulado do ano, "Tudo"): entram, pelo ano da última atualização. Recortes menores (mês, trimestre, semana) e séries mensais: ficam fora da contagem; o mês ou trimestre em que podem ter acontecido aparece com conversão "incompleta" (sem ponto no gráfico), em vez de uma taxa enviesada. Antes, todas caíam no mês da última atualização (nov/26: 74 perdas) e o gráfico usava a data de criação — por isso divergiam.`],
    ['Base comparável (v2026.11-3)','Conversão (quantidade e valor) e ciclo comercial só se comparam entre períodos quando as duas bases são comparáveis. Sem base comparável: período sem nenhuma perda registrada (ex.: histórico OMIE de 2025, que não registra perdas no período), período com perdas sem data que podem ser dele, período sem data de abertura dos negócios ou com a abertura registrada no próprio fechamento (mediana do ciclo ≤ 1 dia). Nesses casos aparece "sem base comparável" em vez da variação.'],
    ['Próximo passo (v2026.11-3)',`Vem das interações agendadas do Ploomes (data futura no export de interações) e dos passos registrados no painel. ${agendaDisp()?'O export atual traz atividades agendadas.':'O export atual de interações (API, InteractionRecords) traz só o que já aconteceu e não há passos registrados: o indicador "sem próximo passo" fica INDISPONÍVEL (antes contava todos os negócios abertos). Para medir, a coleta precisa trazer as tarefas agendadas do Ploomes.'}`],
    ['Pedidos com a Amanda (v2026.11-3)','Na tela da SPV: pedidos em que ela participou — vendedora responsável (Controle de Pedidos ou Vendas Ploomes×Omie) OU apoio/orçamentista (coluna Orçamentista do Controle). Venda presente nas duas bases sem vínculo (mesmo valor, até 3 dias) conta uma vez e fica sinalizada. Na tabela e no gráfico de vendedores: só pedidos em que a pessoa é a vendedora responsável.'],
