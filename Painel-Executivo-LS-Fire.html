@@ -6107,13 +6107,15 @@ const estaParado=n=>(n.diasEst||0)>(num(CFG.parParado)||30);
    datas espalhadas de ago a dez e nunca depois da última atualização. Se a conta der fora do intervalo
    criação…última atualização, volta para a regra antiga (sem data confiável). */
 function dataPerdaPloomes(x){ if(x.fonte!=='Ploomes')return null;
-  /* 1) "Data da Perda" preenchida pelo vendedor — vale se não for depois do fechamento no Ploomes (a perda não
-     acontece depois de registrada); 2) data de fechamento do Ploomes (FinishDate); 3) criação + duração */
-  const dia=d=>d?_d(d.getFullYear(),d.getMonth(),d.getDate()):null, fe=dia(x.dtFech), inf=dia(x.dtPerdaInf);
-  if(inf&&(!fe||inf<=fe)&&(!x.dtCri||inf>=dia(x.dtCri)))return inf;
-  if(fe)return fe;
-  if(!x.dtCri||x.dur==null||x.dur==='')return null; const n=Number(x.dur); if(!isFinite(n)||n<0)return null;
-  const d=_d(x.dtCri.getFullYear(),x.dtCri.getMonth(),x.dtCri.getDate()+Math.round(n)); return x.dtAtu&&d>x.dtAtu?null:d; }
+  /* fica a MENOR entre: a "Data da Perda" informada pelo vendedor (editável, para quando o botão Perdido foi
+     clicado depois da perda real) e o fechamento no Ploomes (FinishDate; sem ele, criação + duração, que dá o
+     mesmo dia). A informada só não vale se for antes da criação do negócio. */
+  const dia=d=>d?_d(d.getFullYear(),d.getMonth(),d.getDate()):null, cri=dia(x.dtCri), inf=dia(x.dtPerdaInf);
+  let fe=dia(x.dtFech);
+  if(!fe&&cri&&x.dur!=null&&x.dur!==''){ const n=Number(x.dur); if(isFinite(n)&&n>=0){ const d=_d(cri.getFullYear(),cri.getMonth(),cri.getDate()+Math.round(n)); if(!(x.dtAtu&&d>x.dtAtu))fe=d; } }
+  const infOk=inf&&(!cri||inf>=cri)?inf:null;
+  if(infOk&&fe)return infOk<fe?infOk:fe;
+  return infOk||fe||null; }
 function dataPerda(x){ if(x.dtFim)return {dt:x.dtFim,aprox:false}; if(x.dtVenda)return {dt:x.dtVenda,aprox:false};
   const dp=dataPerdaPloomes(x); if(dp)return {dt:dp,aprox:false,base:x.dtPerdaInf&&+dp===+_d(x.dtPerdaInf.getFullYear(),x.dtPerdaInf.getMonth(),x.dtPerdaInf.getDate())?'data da perda informada':x.dtFech?'fechamento no Ploomes':'criação + duração no Ploomes'};
   if(x.dtAtu)return {dt:x.dtAtu,aprox:true,base:'última atualização'}; return {dt:x.dtCri||x.dt||null,aprox:true,base:'criação'}; }
