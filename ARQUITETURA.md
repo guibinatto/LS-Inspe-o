@@ -437,3 +437,7 @@ Regra final (01/12/26): fica a MENOR entre a data informada e o fechamento (Fini
 ## Perdas a confirmar a data (Supervisão e e-mail do vendedor)
 
 O botão Perdido do Ploomes não pede a "Data da Perda". `perdasAConfirmar(vend)` lista as perdas do Ploomes encerradas nos últimos 30 dias com o campo vazio e as com a data informada depois do clique (que o painel ignora). Aparece como chip na Central de supervisão (lista `perdConf`) e como bloco "PERDAS A CONFIRMAR A DATA" no e-mail de confirmação de cada vendedor. `fechPloomes(x)` dá o dia do clique (FinishDate; sem ele, criação + duração).
+
+## Carga da engenharia (tela `cargaeng`, bloco Rotina)
+
+Por analista de aplicação (campo "orçamentista" do negócio): fila de cotação (`naFilaOrc`, dias desde a criação do negócio, atrasado acima de `CFG.slaCot`), entregas (propostas de `propostasTodas()` ligadas ao negócio do analista, pela data da última revisão; novas × revisões; 7 e 30 dias; 8 semanas) contra a meta mensal (`orcDoAno`), e negócios em acompanhamento. Situação: sobrecarregado (2+ atrasadas ou 6+ na fila), atenção (1 atrasada, 4+ na fila ou entregas < 70% da meta), em dia. Posição de hoje, independe do período; respeita a divisão. Vistas "Por analista" (comparativo + ficha) e "Fila única" (`CE.vista`). Teste: `testes/carga-engenharia.js`.
