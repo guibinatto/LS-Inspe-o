@@ -3087,7 +3087,7 @@ let F={};
    blocos aparecem como títulos no menu. IDs antigos continuam valendo (TELA_ALIAS). */
 const TELAS=[
  {id:'supervisao',bloco:'Rotina',ic:'◎',nome:'Central de supervisão',tit:'Central de supervisão',sub:'Quem precisa agir, em qual negócio, por qual motivo e até quando',fase:''},
- {id:'cargaeng',bloco:'Rotina',ic:'⚖',nome:'Carga da engenharia',tit:'Carga da engenharia',sub:'Quanto cada analista de aplicação tem na mesa: fila de cotação, entregas e negócios em acompanhamento',fase:''},
+ {id:'cargaeng',bloco:'Rotina',ic:'⚖',nome:'Carga do comercial',tit:'Carga dos analistas comerciais',sub:'Quanto cada analista comercial tem na mesa: fila de cotação, entregas e negócios em acompanhamento',fase:''},
  {id:'atividades',bloco:'Rotina',ic:'☎',nome:'Atividades e follow-up',tit:'Atividades e follow-up',sub:'Interações vinculadas à carteira, clientes contatados, próximos passos',fase:''},
  {id:'reunioes',bloco:'Rotina',ic:'✓',nome:'Reuniões e ações',tit:'Reuniões e ações',sub:'Reuniões, compromissos anteriores, ações, responsáveis, prazos e reprogramações',fase:''},
  {id:'executiva',bloco:'Análise',ic:'◉',nome:'Visão executiva',tit:'Visão executiva',sub:'Resultado, meta, desvios e decisões',fase:''},
@@ -9488,10 +9488,10 @@ function linhaNeg(n,extra){ const ui=ultimaInter(n), pa=proximaAtividade(n), R=h
     `<small>${esc((extra||pendenciasNeg(n)).join(' · '))}</small>`,`<button class="mini so-tela" onclick="novoPasso(${jsq(n.id)})" title="Registrar próximo passo">＋ passo</button>`]; }
 
 
-/* ======================= CARGA DA ENGENHARIA (v2026.12-2) =======================
-   Por analista de aplicação (campo "orçamentista" do negócio no Ploomes):
+/* ======================= CARGA DO COMERCIAL — analistas comerciais (v2026.12-2) =======================
+   Por analista comercial (campo "orçamentista" do negócio no Ploomes):
    - na fila = negócios em "Geração da cotação" (naFilaOrc); dias = desde a criação do negócio (o Ploomes
-     não registra quando o pedido chegou à engenharia); atrasado = acima do prazo de cotação (CFG.slaCot, 7 dias);
+     não registra quando o pedido chegou ao analista); atrasado = acima do prazo de cotação (CFG.slaCot, 7 dias);
    - entregas = propostas do Ploomes ligadas ao negócio do analista, pela data da última revisão (a base só
      traz a última revisão de cada proposta: revisões anteriores do mesmo mês não aparecem);
    - em acompanhamento = negócios abertos que o analista cotou.
@@ -9514,7 +9514,7 @@ function cargaEngDados(){
     const cart=ab.filter(n=>nm(n.orc)===a);
     const o={a,fila:fi,atr:fi.filter(x=>x.dias>sla).length,e7:ult(7).length,e30:ult(30).length,n30:ult(30).filter(x=>x.rev===1).length,r30:ult(30).filter(x=>x.rev>1).length,
       meta:mt,cart,cartV:somar(cart,n=>n.vNum||0),mine,
-      porSem:semanas.map(s0=>{ const w=mine.filter(x=>x.dt>=s0&&x.dt<addDias(s0,7)); return {s:fmtData(s0).slice(0,5),novas:w.filter(x=>x.rev===1).length,revs:w.filter(x=>x.rev>1).length,parc:addDias(s0,6)>R}; })};
+      porSem:semanas.map(s0=>{ const w=mine.filter(x=>x.dt>=s0&&x.dt<addDias(s0,7)); return {s:'S'+String(semanaISO(s0)).padStart(2,'0'),ini:fmtData(s0).slice(0,5),novas:w.filter(x=>x.rev===1).length,revs:w.filter(x=>x.rev>1).length,parc:addDias(s0,6)>R}; })};
     o.sit=o.atr>=2||fi.length>=6?['err','sobrecarregado']:(o.atr>=1||fi.length>=4||(mt&&o.e30/mt<.7))?['ale','atenção']:['ok','em dia'];
     return o; }).sort((x,y)=>({err:0,ale:1,ok:2}[x.sit[0]]-{err:0,ale:1,ok:2}[y.sit[0]])||y.fila.length-x.fila.length||y.e30-x.e30);
   return {L,sla,semFila:fila.filter(n=>nm(n.orc)==='(sem analista)')};
@@ -9529,13 +9529,13 @@ VISTA.cargaeng=function(){
    .ce-st{display:inline-block;font-weight:700;font-size:11.5px;padding:3px 9px;border-radius:3px;color:#fff;text-align:center}.ce-st.err{background:var(--err)}.ce-st.ale{background:var(--ale)}.ce-st.ok{background:var(--ok)}
    .ce-lg{display:flex;flex-wrap:wrap;gap:12px;font-size:11.5px;color:var(--txt2);margin-top:10px}.ce-lg i{display:inline-block;width:10px;height:10px;margin-right:4px;vertical-align:-1px;border-radius:2px}
    .ce-lane{display:grid;grid-template-columns:240px repeat(3,minmax(0,1fr));gap:16px;border-top:4px solid var(--lar)}.ce-lane.err{border-top-color:var(--err)}.ce-lane.ale{border-top-color:var(--ale)}.ce-lane.ok{border-top-color:var(--ok)}
-   .ce-who b.n{font-size:17px;font-weight:800}.ce-k{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.ce-k div{background:var(--bg2);border-radius:5px;padding:7px 9px}
-   .ce-k strong{display:block;font-size:17px;font-weight:800}.ce-k span{font-size:11px;color:var(--txt2)}
+   .ce-who b.n{font-size:17px;font-weight:800}.ce-k{display:grid;gap:6px;margin-top:10px}.ce-k div{background:var(--bg2);border-radius:5px;padding:6px 10px;display:flex;align-items:baseline;gap:8px}
+   .ce-k strong{font-size:18px;font-weight:800;min-width:46px;white-space:nowrap}.ce-k span{font-size:12px;color:var(--txt2);line-height:1.3}
    .ce-bl h5{margin:0 0 8px;font-size:11.5px;text-transform:uppercase;color:var(--txt2)}.ce-bl h5 em{font-style:normal;color:var(--err)}
    .ce-cd{border:1px solid var(--linha);border-left:5px solid var(--ok);border-radius:5px;padding:6px 8px;margin-bottom:6px;background:var(--card)}.ce-cd.err{border-left-color:var(--err)}.ce-cd.ale{border-left-color:var(--ale)}.ce-cd.cz{border-left-color:var(--txt3)}
    .ce-cd .l1{display:flex;justify-content:space-between;gap:6px;font-size:12px}.ce-cd .l2{font-size:11px;color:var(--txt2);margin-top:2px}.ce-vz{color:var(--txt2);font-size:12px;padding:8px;border:1px dashed var(--linha);border-radius:5px}
    .ce-ch{display:flex;align-items:flex-end;gap:6px;height:96px;border-bottom:1px solid var(--linha);position:relative;margin-top:18px}.ce-ch .c{flex:1;display:flex;flex-direction:column-reverse;height:100%;position:relative}
-   .ce-ch .c i{display:block}.ce-ch .c small{position:absolute;bottom:-17px;left:0;right:0;text-align:center;font-size:9.5px;color:var(--txt3)}.ce-ch .c b{position:absolute;left:0;right:0;text-align:center;font-size:10.5px}
+   .ce-ch .c i{display:block}.ce-ch .c small{position:absolute;bottom:-17px;left:0;right:0;text-align:center;font-size:10px;font-weight:700;color:var(--txt2)}.ce-ch .c b{position:absolute;left:0;right:0;text-align:center;font-size:10.5px}
    .ce-ch .c.p i{opacity:.55}.ce-ch .m{position:absolute;left:0;right:0;border-top:2px dashed var(--txt)}.ce-ch .m span{position:absolute;left:0;top:-15px;font-size:10px;font-weight:700;background:var(--card);padding-right:4px}
    .ce-fu{display:grid;gap:12px}.ce-fu .col{background:var(--bg2);border-radius:8px;padding:10px;min-width:0}.ce-fu .hd{background:var(--card);border-radius:6px;padding:10px 12px;margin-bottom:10px;border-top:4px solid var(--ok)}
    .ce-fu .hd.err{border-top-color:var(--err)}.ce-fu .hd.ale{border-top-color:var(--ale)}
@@ -9565,17 +9565,19 @@ VISTA.cargaeng=function(){
     h+=`<div class="ce-fu" style="grid-template-columns:repeat(${L.length},minmax(0,1fr))">${L.map(x=>`<div class="col"><div class="hd ${x.sit[0]}"><b style="font-size:15px">${esc(nomeCurto(x.a))}</b><div style="font-size:12px;margin-top:4px"><b>${fmtN(x.fila.length)}</b> na fila · <b>${fmtN(x.e7)}</b> entregues na semana · <span class="ce-st ${x.sit[0]}" style="font-size:10.5px;padding:1px 6px">${x.sit[1]}</span></div></div>
       ${x.fila.map(o=>`<div class="ce-cd ${corD(o.dias)}"><div class="l1">${lnkNeg(o.n,`<b>${esc(String(o.n.cli).slice(0,30))}</b>`)}<span>${fmtV(o.n.vNum)}</span></div><div class="l2">${fmtN(o.dias)} dias na fila · ${esc(nomeCurto(o.n.resp))} · ${esc(o.n.div||'')}</div></div>`).join('')||'<div class="ce-vz">fila vazia</div>'}</div>`).join('')}</div>`;
   } else {
-    h+=sec('Ficha de cada analista','Fila de cotação, entregas por semana (laranja = propostas novas, cinza = revisões; a última semana está em andamento) e últimas propostas entregues.','ce-lanes');
+    h+=sec('Ficha de cada analista','Fila de cotação, entregas por semana (S49 = semana 49 do ano; laranja = propostas novas, cinza = revisões; a última semana está em andamento) e últimas propostas entregues.','ce-lanes');
     h+=L.map((x,i)=>{ const ms=x.meta?x.meta/4.3:null, mx=Math.max(1,...x.porSem.map(s=>s.novas+s.revs),ms||0);
       return card('','',`<div class="ce-lane ${x.sit[0]}" style="border-top:0">
       <div class="ce-who"><b class="n">${esc(nomeCurto(x.a))}</b> <span class="ce-st ${x.sit[0]}">${x.sit[1]}</span>
-        <div class="ce-k"><div><strong style="color:${x.atr?'var(--err)':'inherit'}">${fmtN(x.fila.length)}</strong><span>na fila${x.atr?` · ${x.atr} acima de ${sla} d`:''}</span></div><div><strong>${fmtN(x.e7)}</strong><span>entregues em 7 dias</span></div>
-        <div><strong>${fmtN(x.e30)}${x.meta?`<small style="font-size:11px;color:var(--txt3)">/${x.meta}</small>`:''}</strong><span>em 30 dias${x.meta?' / meta':''} · ${fmtN(x.r30)} revisões</span></div><div><strong>${fmtN(x.cart.length)}</strong><span>em acompanhamento · ${fmtCompacto(x.cartV)}</span></div></div></div>
+        <div class="ce-k"><div><strong style="color:${x.atr?'var(--err)':'inherit'}">${fmtN(x.fila.length)}</strong><span>na fila${x.atr?` (${x.atr} atrasada${x.atr>1?'s':''})`:''}</span></div>
+        <div><strong>${fmtN(x.e7)}</strong><span>entregues nos últimos 7 dias</span></div>
+        <div><strong>${fmtN(x.e30)}${x.meta?`<small style="font-size:12px;color:var(--txt3)">/${x.meta}</small>`:''}</strong><span>em 30 dias${x.meta?' (meta)':''} · ${fmtN(x.r30)} revisões</span></div>
+        <div><strong>${fmtN(x.cart.length)}</strong><span>em acompanhamento (${fmtCompacto(x.cartV)})</span></div></div></div>
       <div class="ce-bl"><h5>Fila de cotação${x.atr?` <em>· ${x.atr} atrasada(s)</em>`:''}</h5>${x.fila.length?x.fila.slice(0,4).map(o=>`<div class="ce-cd ${corD(o.dias)}"><div class="l1">${lnkNeg(o.n,`<b>${esc(String(o.n.cli).slice(0,30))}</b>`)}<span>${fmtV(o.n.vNum)}</span></div><div class="l2">${fmtN(o.dias)} dias na fila · vendedor ${esc(nomeCurto(o.n.resp))} · ${esc(o.n.div||'')}</div></div>`).join('')+(x.fila.length>4?`<div class="ce-vz"><a class="td-link" onclick="abrirLista('ce-f${i}')">+ ${x.fila.length-4} na fila</a></div>`:''):'<div class="ce-vz">fila vazia</div>'}</div>
-      <div class="ce-bl"><h5>Entregas por semana (8 semanas)</h5><div class="ce-ch" role="img" aria-label="Propostas entregues por semana por ${esc(x.a)}">${ms?`<div class="m" style="bottom:${100*ms/mx}%"><span>meta ${fmtD(ms,0)}/sem</span></div>`:''}${x.porSem.map(s=>`<div class="c${s.parc?' p':''}" title="semana de ${s.s}: ${s.novas} novas, ${s.revs} revisões${s.parc?' (em andamento)':''}"><i style="height:${100*s.novas/mx}%;background:var(--lar)"></i><i style="height:${100*s.revs/mx}%;background:var(--txt2)"></i><b style="bottom:${100*(s.novas+s.revs)/mx}%">${s.novas+s.revs||''}</b><small>${s.s}</small></div>`).join('')}</div></div>
+      <div class="ce-bl"><h5>Entregas por semana (últimas 8 semanas)${ms?` <span style="text-transform:none;font-weight:400">· tracejado = meta ${fmtD(ms,0)}/semana</span>`:''}</h5><div class="ce-ch" role="img" aria-label="Propostas entregues por semana por ${esc(x.a)}">${ms?`<div class="m" style="bottom:${100*ms/mx}%"></div>`:''}${x.porSem.map(s=>`<div class="c${s.parc?' p':''}" title="semana ${s.s.slice(1)} (a partir de ${s.ini}): ${s.novas} novas, ${s.revs} revisões${s.parc?' (em andamento)':''}"><i style="height:${100*s.novas/mx}%;background:var(--lar)"></i><i style="height:${100*s.revs/mx}%;background:var(--txt2)"></i><b style="bottom:${100*(s.novas+s.revs)/mx}%">${s.novas+s.revs||''}</b><small>${s.s}</small></div>`).join('')}</div></div>
       <div class="ce-bl"><h5>Últimas entregas</h5>${x.mine.slice().sort((a,b)=>b.dt-a.dt).slice(0,4).map(y=>`<div class="ce-cd cz"><div class="l1">${y.p.neg?lnkNeg(y.p.neg,`<b>${esc(String(y.cli).slice(0,28))}</b>`):`<b>${esc(String(y.cli).slice(0,28))}</b>`}<span>${fmtV(y.v)}</span></div><div class="l2">prop. ${esc(String(y.cod))} · ${y.rev>1?'revisão '+y.rev:'nova'} · ${fmtData(y.dt).slice(0,5)}</div></div>`).join('')||'<div class="ce-vz">sem entregas recentes</div>'}</div></div>`); }).join('');
   }
-  h+=`<div class="nota"><b>Como os números são feitos.</b> Analista = campo "orçamentista" do negócio no Ploomes. A fila conta os negócios na etapa "Geração da cotação"; os dias contam desde a criação do negócio, porque o Ploomes não registra quando o pedido chegou à engenharia (um campo "Data da solicitação à engenharia" resolveria). As entregas contam cada proposta pela data da última revisão: revisões anteriores do mesmo período não aparecem. A meta vem de Metas → propostas por mês do analista.</div>`;
+  h+=`<div class="nota"><b>Como os números são feitos.</b> Analista comercial = campo "orçamentista" do negócio no Ploomes. A fila conta os negócios na etapa "Geração da cotação"; os dias contam desde a criação do negócio, porque o Ploomes não registra quando o pedido chegou ao analista (um campo "Data da solicitação de cotação" resolveria). As entregas contam cada proposta pela data da última revisão: revisões anteriores do mesmo período não aparecem. A meta vem de Metas → propostas por mês do analista.</div>`;
   return h; };
 
 /* ======================= PRODUTOS E MIX =======================

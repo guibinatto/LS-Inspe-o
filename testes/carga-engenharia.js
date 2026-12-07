@@ -1,4 +1,4 @@
-/* Tela "Carga da engenharia": um analista por linha, fila e entregas coerentes com as bases, vista "fila única" e celular.
+/* Tela "Carga do comercial" (analistas comerciais): um analista por linha, fila e entregas coerentes com as bases, vista "fila única" e celular.
    Uso: LANG=C.UTF-8 node testes/carga-engenharia.js <painel.html> */
 const { chromium } = require('playwright'), path = require('path');
 (async () => {
