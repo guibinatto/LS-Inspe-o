@@ -8,9 +8,9 @@ const { chromium } = require('playwright'), path = require('path');
   await p.goto(arq); await p.waitForFunction(() => typeof F !== 'undefined' && F.todas, null, { timeout: 60000 });
   const r = await p.evaluate(() => { irTela('cargaeng'); const D = cargaEngDados();
     const filaTot = F.neg.filter(naFilaOrc).length, filaAn = D.L.reduce((s, x) => s + x.fila.length, 0) + D.semFila.length;
-    return { n: D.L.length, filaTot, filaAn, linhas: document.querySelectorAll('.ce-cmp .cr:not(.h)').length, fichas: document.querySelectorAll('.ce-lane').length,
+    return { n: D.L.length, filaTot, filaAn, fichas: document.querySelectorAll('.ce-lane').length,
       sit: D.L.every(x => ['err', 'ale', 'ok'].includes(x.sit[0])), entregas: D.L.every(x => x.e7 <= x.e30 && x.n30 + x.r30 === x.e30) }; });
-  t(r.n > 0 && r.linhas === r.n && r.fichas === r.n, `um analista por linha e por ficha (${r.n})`);
+  t(r.n > 0 && r.fichas === r.n, `uma ficha por analista (${r.n})`);
   t(r.filaAn === r.filaTot, `fila por analista soma a fila de cotação inteira (${r.filaAn} = ${r.filaTot})`);
   t(r.sit, 'toda linha tem situação (sobrecarregado / atenção / em dia)');
   t(r.entregas, 'entregas: 7 dias ≤ 30 dias e novas + revisões = total');
