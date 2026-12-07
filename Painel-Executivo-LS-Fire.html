@@ -3095,7 +3095,7 @@ const TELAS=[
  {id:'pipeline',bloco:'Análise',ic:'⟐',nome:'Pipeline e previsão',tit:'Pipeline e previsão',sub:'Posição dos negócios, mudanças entre cargas, previsão e compromisso',fase:''},
  {id:'propostas',bloco:'Análise',ic:'✎',nome:'Propostas e conversão',tit:'Propostas e conversão',sub:'Propostas emitidas, conversão dos decididos e motivos de perda',fase:''},
  {id:'desempenho',bloco:'Análise',ic:'⚑',nome:'Vendedores',tit:'Vendedores',sub:'Ficha individual para a reunião e visão da equipe com contexto',fase:''},
- {id:'engenharia',bloco:'Análise',ic:'✦',nome:'Engenharia de aplicação',tit:'Engenharia de aplicação',sub:'Fila, entregas, tempo até a proposta e carga por analista',fase:''},
+ {id:'engenharia',bloco:'Análise',ic:'✦',nome:'Analistas comerciais',tit:'Analistas comerciais',sub:'Fila, entregas, tempo até a proposta e carga por analista',fase:''},
  {id:'carteira',bloco:'Análise',ic:'◷',nome:'Carteira e faturamento',tit:'Carteira e faturamento',sub:'Faturamento realizado, saldo a faturar, atrasos e vínculos',fase:''},
  {id:'contratos',bloco:'Análise',ic:'⟳',nome:'Contratos de serviço',tit:'Contratos de serviço',sub:'Vigência, faturamento mês a mês pelas OS, vencimentos e renovação no Ploomes',fase:''},
  {id:'clientes',bloco:'Análise',ic:'◍',nome:'Clientes e mercado',tit:'Clientes e mercado',sub:'Quem compra, quem volta, concentração e regiões',fase:''},
@@ -3103,7 +3103,7 @@ const TELAS=[
  {id:'verificacoes',bloco:'Análise',ic:'✓',nome:'Verificações',tit:'Verificações de cadastro',sub:'O que falta ou está errado no Ploomes, no Omie e no Controle: vendedor, agente, impostos, NCM, descrição dos itens',fase:''},
  {id:'gestao',bloco:'Gestão',ic:'▦',nome:'Contratos e serviços recorrentes',tit:'Gestão de contratos e serviços recorrentes',sub:'ITM, manutenção preventiva e locação: ficha, equipamentos, visitas, anexos e indicadores',fase:''},
  {id:'baseinst',bloco:'Gestão',ic:'◈',nome:'Base instalada e oportunidades',tit:'Base instalada e oportunidades de contrato',sub:'Equipamentos que vendemos × contratos de inspeção e manutenção, cenários do ano e rotas de ação',fase:''},
- {id:'relatorios',bloco:'Apoio',ic:'▣',nome:'Relatórios prontos',tit:'Relatórios prontos',sub:'Diário, semanal, individual, engenharia, mensal, trimestral e anual',fase:''},
+ {id:'relatorios',bloco:'Apoio',ic:'▣',nome:'Relatórios prontos',tit:'Relatórios prontos',sub:'Diário, semanal, individual, analistas comerciais, mensal, trimestral e anual',fase:''},
  {id:'apresentacao',bloco:'Apoio',ic:'▶',nome:'Apresentação',tit:'Apresentação',sub:'A história do período em capítulos, para projetar ou enviar — com o período e os filtros do painel',fase:''},
  {id:'busca',bloco:'Apoio',ic:'⌕',nome:'Consulta detalhada',tit:'Consulta detalhada',sub:'Qualquer cliente, vendedor, analista, cidade ou estado, em todas as bases',fase:''},
  {id:'dados',bloco:'Apoio',ic:'⚙',nome:'Dados e configurações',tit:'Dados e configurações',sub:'Importação, bases, metas, critérios, histórico, fontes, dicionário e arquitetura',fase:''}];
@@ -5579,7 +5579,7 @@ function perdasCorpo(){
 };
 
 /* ================= 6. EQUIPE ================= */
-/* Desempenho comercial: só vendedores (os analistas foram para Engenharia de aplicação) */
+/* Desempenho comercial: só vendedores (os analistas foram para Analistas comerciais) */
 VISTA.desempenho=function(){
   const V=F.vendas, ab=F.ab, props=propostasRecorte(), perd=F.perd.filter(noAnoPerda);
   const gan=F.neg.filter(n=>n.ganho&&noAno({dt:n.dtVenda||n.dtCri})).concat(F.hist.filter(o=>o.ganho&&noAno({dt:o.dtVenda})));
@@ -6252,9 +6252,9 @@ function diagnostico(){
       evidencia:`${fmtN(par.length)} negócios · ${fmtBRL(vp)}`,impacto:'Sem registro de avanço, não há como saber se o negócio segue vivo.',
       acao:'Registrar o follow-up no Ploomes ou dar baixa.',criterio:`dias na etapa acima do parâmetro "parado" (${num(CFG.parParado)||30} dias)`,ver:['pipeline','pipe-parados','Negócios parados']})); }
   { const sla=num(CFG.slaCot)||7, ref=refNegocios(), fila=(F.neg||[]).filter(naFilaOrc).filter(n=>n.dtCri&&diasDe(n.dtCri,ref)>sla);
-    if(fila.length)Rk.push(it({peso:2+mat(vS(fila))+Math.min(2,fila.length/5),tema:'Propostas além do prazo',origem:'Engenharia — fila de cotação',constatacao:`Cotações na fila da engenharia há mais tempo que o SLA de ${sla} dias.`,
+    if(fila.length)Rk.push(it({peso:2+mat(vS(fila))+Math.min(2,fila.length/5),tema:'Propostas além do prazo',origem:'Engenharia — fila de cotação',constatacao:`Cotações na fila dos analistas comerciais há mais tempo que o SLA de ${sla} dias.`,
       evidencia:`${fmtN(fila.length)} negócios · ${fmtBRL(vS(fila))} · mais antiga com ${fmtN(Math.max(...fila.map(n=>diasDe(n.dtCri,ref))))} dias`,impacto:'Proposta atrasada adia o fechamento e o pedido.',
-      acao:'Repriorizar a fila com a engenharia de aplicação.',criterio:`dias desde a criação do negócio na etapa de cotação > SLA (${sla} dias)`,ver:['engenharia','eng-cot','Fila de cotação']})); }
+      acao:'Repriorizar a fila com os analistas comerciais.',criterio:`dias desde a criação do negócio na etapa de cotação > SLA (${sla} dias)`,ver:['engenharia','eng-cot','Fila de cotação']})); }
   if(sf.atrasado.length){ const va=vS(sf.atrasado);
     Rk.push(it({peso:3+mat(va),tema:'Carteira a faturar',origem:'Carteira — entrega vencida',constatacao:'Saldo a faturar com data de entrega já passada.',
       evidencia:`${fmtN(sf.atrasado.length)} pedidos · ${fmtBRL(va)}`,impacto:'Faturamento previsto para meses passados ainda não realizado.',
@@ -8786,7 +8786,7 @@ function futuroDados(){ const R=hoje(), a=R.getFullYear(), val=v=>v.valorDet!==u
       acao:'Remarcar a data com o cliente ou dar o negócio como perdido.',quem:'Vendedores',impacto:v,impTxt:`${mi(v)} com data vencida`}); }
   try{ const ini=_d(a,0,1), per=(F.perd||[]).filter(n=>(n.dtAtu||n.dtCri)>=ini), vP=somar(per,n=>n.vNum||0), pr=per.filter(n=>/^pre[çc]o/i.test(motivoPerda(n))), vPr=somar(pr,n=>n.vNum||0);
     if(vP&&vPr/vP>=.25)add({tema:'Preço',tit:'Atacar as perdas por preço',num:fmtPct(vPr/vP,0),por:`${mi(vPr)} dos ${mi(vP)} perdidos no ano foram por preço (${fmtN(pr.length)} negócios).`,
-      acao:'Rever composição de custo e política de desconto das linhas mais perdidas; levar o comparativo técnico (NFPA 20/UL-FM) para a negociação.',quem:'Diretoria e engenharia de aplicação',impacto:vPr,impTxt:`${mi(vPr)} perdidos por preço`}); }catch(e){}
+      acao:'Rever composição de custo e política de desconto das linhas mais perdidas; levar o comparativo técnico (NFPA 20/UL-FM) para a negociação.',quem:'Diretoria e analistas comerciais',impacto:vPr,impTxt:`${mi(vPr)} perdidos por preço`}); }catch(e){}
   try{ const C=contratosModelo(), s=C.L.filter(c=>c.semRenov); if(s.length)add({tema:'Contratos',tit:'Renovar os contratos que vencem',num:fmtN(s.length),por:`${fmtN(s.length)} contrato(s) vencem em até ${CTR_RENOV} dias sem negócio de renovação aberto no Ploomes.`,
       acao:'Abrir o negócio de renovação e enviar a proposta antes do vencimento.',quem:'SPV (serviços)',impacto:somar(s,c=>(c.receitaMes||0)*12),impTxt:`${mi(somar(s,c=>(c.receitaMes||0)*12))}/ano em risco`}); }catch(e){}
   try{ const sf=saldoFaturar(), s=sf.atrasado||[], v=somar(s,c=>c.vNum||0); if(s.length)add({tema:'Carteira',tit:'Destravar as entregas vencidas',num:mi(v),por:`${fmtN(s.length)} pedidos da carteira com a entrega já passada.`,
@@ -10269,7 +10269,7 @@ function compVersoes(v){ const P=PER, L=compsDe(v,P,'vendedor').concat(compsDe(v
 
 /* ======================= REUNIÕES E PLANOS DE AÇÃO ======================= */
 var REU_SEL=null;
-const TIPOS_REU=['Supervisão semanal da equipe','Reunião individual','Engenharia de aplicação','Fechamento mensal','Revisão trimestral','Consolidado anual','Outra'];
+const TIPOS_REU=['Supervisão semanal da equipe','Reunião individual','Analistas comerciais','Fechamento mensal','Revisão trimestral','Consolidado anual','Outra'];
 function reuniaoNova(tipo,pessoa){ const P=PER;
   formModal('Nova reunião',[{k:'tipo',rot:'Tipo',tipo:'sel',ops:TIPOS_REU,v:tipo||TIPOS_REU[0]},{k:'data',rot:'Data',tipo:'date',v:isoD(hojeReal())},
     {k:'pessoa',rot:'Pessoa (reunião individual)',v:pessoa||'',lista:'dl-pessoas'},{k:'participantes',rot:'Participantes',v:pessoa?pessoa:''},
@@ -10329,13 +10329,13 @@ function fichaPessoa(v){ const P=PER, R=hoje(), X=indicadoresPeriodo(P,EST.vend?
 function secEngSup(){ const P=PER, R=hoje(), ref=refNegocios(), sla=num(CFG.slaCot)||7, props=propostasRecorte(), fila=F.neg.filter(naFilaOrc);
   const an=[...new Set([...fila.map(n=>analista(n.orc)),...props.map(p=>analista(p.neg?p.neg.orc:null))])].filter(x=>x!=='(sem analista)').sort();
   const rec=F.neg.filter(n=>noPer(n.dtCri)), med=a=>mediana(a.filter(x=>x!=null&&x>=0));
-  let h=sec('Supervisão da engenharia de aplicação',`${esc(P.rot)}. Solicitação recebida = negócio criado no período com analista (aproximação: o export não traz a data da solicitação). Proposta entregue = proposta emitida no período. Tempo até a proposta = criação do negócio → data da proposta (inclui o tempo aguardando informação do cliente, que a base não separa).`,'eng-sup');
+  let h=sec('Supervisão dos analistas comerciais',`${esc(P.rot)}. Solicitação recebida = negócio criado no período com analista (aproximação: o export não traz a data da solicitação). Proposta entregue = proposta emitida no período. Tempo até a proposta = criação do negócio → data da proposta (inclui o tempo aguardando informação do cliente, que a base não separa).`,'eng-sup');
   h+=card('','',tab([{t:'Analista',f:1},{t:'Solicitações recebidas',n:1},{t:'Na fila (posição)',n:1},{t:`Fila acima de ${sla} dias`,n:1},{t:'Propostas entregues',n:1},{t:'Tempo até a proposta (mediana)',n:1},{t:'Propostas com revisão',n:1},{t:'Carga: negócios abertos',n:1}],
     an.map(a=>{ const pp=props.filter(p=>analista(p.neg?p.neg.orc:null)===a), f=fila.filter(n=>analista(n.orc)===a);
       return [esc(a),fmtN(rec.filter(n=>analista(n.orc)===a).length),fmtN(f.length),fmtN(f.filter(n=>diasDe(n.dtCri,ref)>sla).length),fmtN(pp.length),
         (m=>m==null?'—':m+' dias')(med(pp.map(p=>p.neg&&p.neg.dtCri&&p.dt?diasDe(p.neg.dtCri,p.dt):null))),`${fmtN(pp.filter(p=>p.revs>1).length)} <small>(${fmtN(somar(pp,p=>Math.max(0,(p.revs||1)-1)))} revisões)</small>`,
         fmtN(F.ab.filter(n=>analista(n.orc)===a).length)]; })));
-  h+=`<div class="nota"><b>Limitações e campos necessários.</b> Não estão nas bases: data da solicitação à engenharia, prazo acordado, data de entrega, tempo aguardando informação do cliente, pendências técnicas e bloqueios externos, motivo da revisão. Sem eles, <b>cumprimento de prazo</b> e <b>tempo de elaboração</b> (separado de espera) aparecem como indisponíveis. Revisão não é tratada como erro do analista: o motivo não é registrado na base.</div>`;
+  h+=`<div class="nota"><b>Limitações e campos necessários.</b> Não estão nas bases: data da solicitação de cotação, prazo acordado, data de entrega, tempo aguardando informação do cliente, pendências técnicas e bloqueios externos, motivo da revisão. Sem eles, <b>cumprimento de prazo</b> e <b>tempo de elaboração</b> (separado de espera) aparecem como indisponíveis. Revisão não é tratada como erro do analista: o motivo não é registrado na base.</div>`;
   return h; }
 
 /* ======================= INDICADORES DO PERÍODO (Resultados) ======================= */
@@ -10431,10 +10431,10 @@ const REL_TEMAS=[
 REL_TEMAS.forEach(t=>{ t.tema=true; REL_MODELOS.push(t); });
 const ATALHOS=[['hoje','Hoje'],['estaSemana','Esta semana'],['semAnt','Semana anterior'],['u7','Últimos 7 dias'],['esteMes','Este mês'],['mesAnt','Mês anterior'],['esteTri','Este trimestre'],['triAnt','Trimestre anterior'],['esteAno','Este ano'],['anoAnt','Ano anterior'],['atual','Período atual do painel']];
 var RELC={modelo:'rB'};
-const SEC_NOMES={'*':'Todas as seções','sup-exec':'Execução e resultado (8 semanas) e intervenção','sup-pend':'Pendências e situação das ações','pipe-casc':'Cascata do pipeline','pipe-etapa':'Distribuição por etapa','pipe-aging':'Envelhecimento','pipe-prev':'Previsão por mês','res-bullet':'Realizado contra a meta','eng-fila':'Fila de cotação','sup-topo':'Pendências','sup-agenda':'Agenda','sup-vend':'Situação por vendedor','sup-eng':'Fila da engenharia','sup-int':'Negócios para intervenção','sup-comp':'Compromissos em aberto','sup-reu':'Compromissos da última reunião','sup-prio':'Prioridades da semana',
+const SEC_NOMES={'*':'Todas as seções','sup-exec':'Execução e resultado (8 semanas) e intervenção','sup-pend':'Pendências e situação das ações','pipe-casc':'Cascata do pipeline','pipe-etapa':'Distribuição por etapa','pipe-aging':'Envelhecimento','pipe-prev':'Previsão por mês','res-bullet':'Realizado contra a meta','eng-fila':'Fila de cotação','sup-topo':'Pendências','sup-agenda':'Agenda','sup-vend':'Situação por vendedor','sup-eng':'Fila dos analistas comerciais','sup-int':'Negócios para intervenção','sup-comp':'Compromissos em aberto','sup-reu':'Compromissos da última reunião','sup-prio':'Prioridades da semana',
  'atv-kpi':'Execução no período','atv-pessoa':'Interações vinculadas à carteira','atv-sem':'Interações por semana','atv-passos':'Próximos passos','pipe-insp':'Inspeção das oportunidades','pipe-mud':'Mudanças entre fotografias','pipe-comp':'Previsão e compromisso','pipe-conf2':'Confiabilidade das previsões','kpi:pipeline':'Indicadores do pipeline',
  'res-ind':'Indicadores do período','res-evo':'Evolução dentro do período','res-rec':'Plano de recuperação','res-yoy':'Comparação com o ano anterior','res-cat':'Mix por categoria (tabela)','q:v-cat':'Mix por categoria (gráficos)','q:c-top':'Top 10 clientes','q:v-cli':'Top 10 clientes','q:v-vend':'Pedidos por vendedor','des-ficha':'Ficha individual','des-vend':'Vendedores','des-meta':'Metas por vendedor',
- 'prop-conv':'Conversão e perdas','perd-wr':'Win rate','perd-mot':'Motivos de perda','prop-vel':'Velocidade das propostas','eng-sup':'Supervisão da engenharia','kpi:executiva':'Indicadores principais','exec-alertas':'Alertas de consistência','exec-div':'SEQ × SPV','exec-diag':'Destaques e riscos',
+ 'prop-conv':'Conversão e perdas','perd-wr':'Win rate','perd-mot':'Motivos de perda','prop-vel':'Velocidade das propostas','eng-sup':'Supervisão dos analistas comerciais','kpi:executiva':'Indicadores principais','exec-alertas':'Alertas de consistência','exec-div':'SEQ × SPV','exec-diag':'Destaques e riscos',
  'kpi:carteira':'Indicadores da carteira','cart-fat':'Faturamento realizado','cart-mes':'Previsão de faturamento','kpi:clientes':'Indicadores de clientes','res-spv':'Serviços (SPV): antes e depois da Amanda','res-seq':'Equipamentos (SEQ): onde está a queda','ctr-uf':'Onde estão os contratos','prop-aprov':'Aproveitamento das propostas','kpi:contratos':'Indicadores dos contratos','ctr-lista':'Contratos (lista)','ctr-vig':'Vigência dos contratos','ctr-mes':'Faturamento mês a mês dos contratos','ctr-renov':'Renovação dos contratos','ctr-ag':'OS aguardando faturamento','ctr-sn':'OS sem número de contrato','ctr-rec':'Receita mensal dos contratos','cli-abc':'Curva ABC de clientes','reu-ant':'Compromissos da reunião anterior','plano':'Plano de ação'};
 Object.assign(SEC_NOMES,{'kpi:pipeline':'Indicadores do pipeline','pipe-pos':'Posição do pipeline','pipe-pol':'Política de probabilidade','pipe-mes':'Previsão de pedidos por mês (política)','pipe-cob':'Cobertura da meta','pipe-div':'Pipeline por divisão',
  'q:n-div':'SEQ × SPV','pipe-estagios':'Distribuição atual por estágio','q:n-dono':'Por dono do negócio','t:origem-do-negocio':'Origem do negócio','t:segmento-do-cliente':'Segmento do cliente','q:n-so':'Por status da obra','q:n-id':'Idade dos negócios',
@@ -10445,7 +10445,7 @@ Object.assign(SEC_NOMES,{'kpi:pipeline':'Indicadores do pipeline','pipe-pos':'Po
  'kpi:desempenho':'Indicadores da equipe','des-eq':'Equipe','q:e-div':'Vendido pelo time: SEQ × SPV','des-cartoes':'Cartões dos vendedores','t:participacao-no-vendido':'Participação no vendido','q:e-vend':'Vendido por vendedor','q:e-cart':'Carteira por vendedor','des-fup':'Follow-up dos vendedores','t:cotacoes-por-venda':'Cotações por venda','des-evol':'Evolução da atividade',
  'kpi:atividades':'Indicadores de atividades'});
 const nomeSec=s=>SEC_NOMES[s]||s.replace(/^kpi:/,'Indicadores — ');
-const nomeTelaRel=t=>(TELAS.find(x=>x.id===t)||{nome:t==='engenharia'?'Engenharia de aplicação':t}).nome;
+const nomeTelaRel=t=>(TELAS.find(x=>x.id===t)||{nome:t==='engenharia'?'Analistas comerciais':t}).nome;
 VISTA.relatorios=function(){ const m=REL_MODELOS.find(x=>x.k===RELC.modelo)||REL_MODELOS[0], pref=(CFG.relPrefs||{})[m.k]||{};
   const pess=pessoasTodas(), sel=(k,ops,v,on)=>`<select class="campo" id="relc-${k}"${on?` onchange="${on}"`:''}>${ops.map(([a,b])=>`<option value="${esc(a)}"${a===v?' selected':''}>${esc(b)}</option>`).join('')}</select>`;
   const perV=pref.per||m.per, esp=perV==='esp', R=hoje();
@@ -10560,7 +10560,7 @@ async function relcGerar(oExt){ const m=REL_MODELOS.find(x=>x.k===RELC.modelo), 
   if(ehAnal){ EST.vend=''; EST.dims=Object.assign({},EST.dims,{orc:new Set([o.vend])}); } else EST.vend=o.vend||'';
   if(m.pessoa)EST.ficha=o.vend; aplicar();
   const abertura=m.tema?'':narrativaRel(m.k);
-  /* rotina (diário, semanal, individual, engenharia): curto — 8 linhas por tabela e sem anexo
+  /* rotina (diário, semanal, individual, analistas comerciais): curto — 8 linhas por tabela e sem anexo
      (a lista completa fica no CSV da tela); fechamentos: síntese de 18 linhas + anexo.
      O título leva o período analisado (ex.: a semana passada, não a atual). */
   const rotina=['rA','rB','rC','rD'].includes(m.k);
@@ -10690,14 +10690,14 @@ function secDependencias(){ return card('Dependências e limitações','O que o 
   <li><b>Fuso:</b> datas em America/Sao_Paulo; semanas ISO (segunda a domingo); trimestres civis.</li></ul>`); }
 
 
-/* ---------- ficha da engenharia de aplicação ---------- */
+/* ---------- ficha dos analistas comerciais ---------- */
 function analistasAtivos(){ const s=new Set(); (todasMetasOrc()||[]).forEach(m=>{ if(m.orc&&!orcInativo(m.orc))s.add(m.orc); }); F.neg.forEach(n=>{ const a=analista(n.orc); if(a&&a!=='(sem analista)')s.add(a); }); return [...s].sort(); }
 function fichaAnalista(v){ const P=PER, ref=refNegocios(), sla=num(CFG.slaCot)||7, noP=d=>d&&d>=P.ini&&d<=P.fim, vS=a=>somar(a,n=>n.vNum||0);
   const mine=n=>analista(n.orc)===v, fila=F.neg.filter(n=>naFilaOrc(n)&&mine(n)), props=propostasTodas().filter(p=>p.neg&&mine(p.neg)&&noP(p.dt)), rec=F.neg.filter(n=>mine(n)&&noP(n.dtCri));
   const tempos=props.map(p=>p.neg.dtCri&&p.dt?diasDe(p.neg.dtCri,p.dt):null).filter(x=>x!=null&&x>=0).sort((a,b)=>a-b), med=mediana(tempos);
   const meta=(orcDoAno()||[]).find(m=>m.orc===v), q=JSON.stringify(v).replace(/[&"<>]/g,_escA);
-  let h=sec(`Ficha da engenharia — ${esc(v)}`,`${esc(P.rot)}. Solicitação recebida é APROXIMADA pela criação do negócio com este analista: o export não traz a data da solicitação à engenharia. Revisão não é tratada como erro do analista.`,'des-ficha');
-  h+=`<div class="exec-cab so-tela"><button class="btn" onclick="reuniaoNova('Engenharia de aplicação',${q})">▶ Iniciar reunião</button></div>`;
+  let h=sec(`Ficha da engenharia — ${esc(v)}`,`${esc(P.rot)}. Solicitação recebida é APROXIMADA pela criação do negócio com este analista: o export não traz a data da solicitação de cotação. Revisão não é tratada como erro do analista.`,'des-ficha');
+  h+=`<div class="exec-cab so-tela"><button class="btn" onclick="reuniaoNova('Analistas comerciais',${q})">▶ Iniciar reunião</button></div>`;
   h+=`<div class="g g4 kpis-2">${cardG({rot:'Solicitações (aproximação)',val:fmtN(rec.length),per:P.rot,tipo:'mov',fonte:'negócios criados com o analista',sub:fmtCompacto(vS(rec))})}
     ${cardG({rot:'Fila atual',val:fmtN(fila.length),per:`posição em ${fmtData(ref)}`,tipo:'pos',fonte:'Ploomes — etapa de cotação',sub:`${fmtN(fila.filter(n=>diasDe(n.dtCri,ref)>sla).length)} acima do SLA de ${sla} dias`,cls:fila.some(n=>diasDe(n.dtCri,ref)>sla)?'ale':''})}
     ${cardG({rot:'Entregas (propostas emitidas)',val:fmtN(props.length),per:P.rot,tipo:'mov',fonte:'Ploomes — propostas',sub:`${fmtCompacto(somar(props,p=>p.val||0))}${meta&&meta.propMes?` · meta ${meta.propMes}/mês`:''}`})}
@@ -10960,7 +10960,7 @@ VISTA.supervisao=function(){
     corpo:svgHeat(vs.map(v=>nomeCurto(v)||v),lab6,Mx,{k:vs.map((v,i)=>sem6.map((d,j)=>`hm${i}_${j}`)),aria:'Mapa de calor por pessoa e semana'}),tabela:{cols:['Vendedor',...lab6],linhas:vs.map((v,i)=>[v,...Mx[i].map(x=>x==null?'—':fmtN(x))])}});
   /* fila da engenharia (compacta; detalhe na página Engenharia) */
   const an=[...new Set(fila.map(n=>analista(n.orc)))].sort();
-  h+=sec('Fila da engenharia de aplicação',`Negócios na etapa de cotação por analista e tempo de espera. SLA: ${sla} dias.`,'sup-eng');
+  h+=sec('Fila dos analistas comerciais',`Negócios na etapa de cotação por analista e tempo de espera. SLA: ${sla} dias.`,'sup-eng');
   h+=fila.length?blocoGrafFila(fila,ref,sla):card('','','<p class="pl-vazio">Fila de cotação vazia.</p>');
   return h; };
 /* L) engenharia: fila por faixa de espera, uma barra por analista (faixas exclusivas) */
@@ -11104,9 +11104,9 @@ function secDesfechos(){ const L=CFG.desfechos||[];
 { const _pipe=VISTA.pipeline, _res=VISTA.resultados, _des=VISTA.desempenho, _cons=construir;
   VISTA.pipeline=function(){ return secPipelineAnalitico()+secCompromissos()+secInspecao()+sec('Posição do pipeline','Retrato na data de referência: valor, horizonte, política de probabilidade e qualidade das informações.','pipe-pos')+_pipe(); };
   VISTA.resultados=function(){ return resOrganizar(secBulletMeta()+secIndicadoresPeriodo()+_res()+secSeq()+secSpv()+secSpvVolume()+secCondPag()); };
-  { const _eng=VISTA.engenharia; VISTA.engenharia=function(){ const f=F.neg.filter(naFilaOrc); return sec('Fila de cotação','Tempo de espera por analista. Detalhe por analista na ficha (Vendedores → Engenharia de aplicação).','eng-fila')+(f.length?blocoGrafFila(f,refNegocios(),num(CFG.slaCot)||7):card('','','<p class="pl-vazio">Fila vazia.</p>'))+_eng(); }; }
+  { const _eng=VISTA.engenharia; VISTA.engenharia=function(){ const f=F.neg.filter(naFilaOrc); return sec('Fila de cotação','Tempo de espera por analista. Detalhe por analista na ficha (Vendedores → Analistas comerciais).','eng-fila')+(f.length?blocoGrafFila(f,refNegocios(),num(CFG.slaCot)||7):card('','','<p class="pl-vazio">Fila vazia.</p>'))+_eng(); }; }
   VISTA.desempenho=function(){ const v=EST.vend||EST.ficha||'', vs=vendedoresAtivos(), an=analistasAtivos();
-    let h=`<div class="exec-cab so-tela"><span>Ficha individual: <select class="campo" onchange="EST.fichaTipo=this.value.startsWith('eng:')?'eng':'';EST.ficha=this.value.replace(/^eng:/,'');render()"><option value="">— escolha a pessoa —</option><optgroup label="Vendedores">${vs.map(x=>`<option value="${esc(x)}"${x===v&&EST.fichaTipo!=='eng'?' selected':''}>${esc(x)}</option>`).join('')}</optgroup><optgroup label="Engenharia de aplicação">${an.map(x=>`<option value="eng:${esc(x)}"${x===v&&EST.fichaTipo==='eng'?' selected':''}>${esc(x)}</option>`).join('')}</optgroup></select></span>
+    let h=`<div class="exec-cab so-tela"><span>Ficha individual: <select class="campo" onchange="EST.fichaTipo=this.value.startsWith('eng:')?'eng':'';EST.ficha=this.value.replace(/^eng:/,'');render()"><option value="">— escolha a pessoa —</option><optgroup label="Vendedores">${vs.map(x=>`<option value="${esc(x)}"${x===v&&EST.fichaTipo!=='eng'?' selected':''}>${esc(x)}</option>`).join('')}</optgroup><optgroup label="Analistas comerciais">${an.map(x=>`<option value="eng:${esc(x)}"${x===v&&EST.fichaTipo==='eng'?' selected':''}>${esc(x)}</option>`).join('')}</optgroup></select></span>
       <span class="nd-m">Sem ranking nem nota geral: compare cada pessoa com a própria meta, carteira e período de atuação.</span></div>`;
     if(v)h+=EST.fichaTipo==='eng'||(an.includes(v)&&!vs.includes(v))?fichaAnalista(v):fichaPessoa(v);
     return h+sec('Equipe','Indicadores lado a lado, cada um com seu contexto (carteira, região, divisão). A ordem é alfabética ou por valor — não é ranking de desempenho.','des-eq')+_des(); };
