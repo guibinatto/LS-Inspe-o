@@ -39,8 +39,8 @@ const { chromium } = require('playwright'), path = require('path');
     t([...document.querySelectorAll('#tela tr')].some(tr => /Fábio Dalagnolo/.test(tr.innerText) && tr.innerText.includes(fmtN(f))), 'tabela de vendedores = cadastros (ativos + inativos): ' + f);
     /* 6. sem próximo passo */
     t(agendaDisp() ? X.semPasso != null : X.semPasso === null, 'sem próximo passo: ' + (agendaDisp() ? X.semPasso : 'indisponível (sem agenda no export)'));
-    /* 7. probabilidades não mudaram */
-    t(JSON.stringify(POLITICA_PADRAO.map(x => x.p)) === JSON.stringify([1, .2, .5, .25, .1, .2]), 'probabilidades: ' + POLITICA_PADRAO.map(x => x.k + ' ' + x.p).join(', '));
+    /* 7. probabilidades não mudaram sem decisão (07/12/26: negociação 50%, obra em compra 20%, a pedido do diretor comercial) */
+    t(JSON.stringify(POLITICA_PADRAO.map(x => x.p)) === JSON.stringify([1, .5, .2, .25, .1, .2]), 'probabilidades: ' + POLITICA_PADRAO.map(x => x.k + ' ' + x.p).join(', '));
     /* totais */
     const c = conciliacao(PER.ini, PER.fim); t(Math.abs(c.total - X.ped) < .01, `totais: oficial ${fmtBRL(c.total)} · soma ${fmtBRL(c.registros)} · diferença ${fmtBRL(c.dif)}`);
     return ok;

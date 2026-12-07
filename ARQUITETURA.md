@@ -441,3 +441,7 @@ O botão Perdido do Ploomes não pede a "Data da Perda". `perdasAConfirmar(vend)
 ## Carga do comercial — analistas comerciais (tela `cargaeng`, bloco Rotina)
 
 Por analista comercial (campo "orçamentista" do negócio): fila de cotação (`naFilaOrc`, dias desde a criação do negócio, atrasado acima de `CFG.slaCot`), entregas (propostas de `propostasTodas()` ligadas ao negócio do analista, pela data da última revisão; novas × revisões; 7 e 30 dias; 8 semanas) contra a meta mensal (`orcDoAno`), e negócios em acompanhamento. Situação: sobrecarregado (2+ atrasadas ou 6+ na fila), atenção (1 atrasada, 4+ na fila ou entregas < 70% da meta), em dia. Posição de hoje, independe do período; respeita a divisão. Vistas "Por analista" (ficha de cada um; o comparativo do topo foi retirado a pedido em 07/12) e "Fila única" (`CE.vista`). Teste: `testes/carga-engenharia.js`.
+
+## Pesos da previsão (07/12/26)
+
+A pedido do diretor comercial: "Em negociação" passou de 20% para 50% e "Obra em compra" de 50% para 20%. Obra em compra só diz que o cliente está comprando, sem garantia de que compra da LS Fire; em negociação já é negociação conosco. Demais pesos inalterados. Editáveis em Dados e configurações (CFG.probs).

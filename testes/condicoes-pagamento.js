@@ -41,7 +41,7 @@ const { chromium } = require('playwright'), path = require('path');
     t(so.every(k => tudo.includes(`data-sid="${k}"`)) && !/res-abas/.test(tudo), 'relatório recebe todas as seções, sem as abas');
     t(REL_MODELOS.find(m => m.k === 'rG').telas.resultados.includes('res-condpag'), 'consolidado anual traz as condições de pagamento');
     irPara('resultados', 'res-seq'); t(RES.aba === 'seq', 'link para uma seção abre a aba certa');
-    t(polDe('Em negociação').p === (CFG.probs && CFG.probs['Em negociação'] != null ? num(CFG.probs['Em negociação']) : .2), 'ponderado: em negociação = 20%');
+    t(polDe('Em negociação').p === (CFG.probs && CFG.probs['Em negociação'] != null ? num(CFG.probs['Em negociação']) : .5), 'ponderado: em negociação = 50%');
     return ok;
   });
   r.forEach(([c, m]) => console.log((c ? '✓ ' : '✗ ') + m));

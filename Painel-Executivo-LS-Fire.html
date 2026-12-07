@@ -4332,7 +4332,7 @@ function avisoERP(){ const L=divergenciasERP().filter(x=>!EST.ano||String(x.a)==
    1) Vendas previstas: negócios abertos do Ploomes pela previsão de fechamento, em
       três camadas pelo status do negócio (n.certeza: marcador + status da obra):
         Garantido = aprovado, aguardando PO → valor cheio
-        Provável  = em negociação (20%) e obra em compra (50%) → ponderado
+        Provável  = em negociação (50%) e obra em compra (20%) → ponderado
         Possível  = em disputa, estudo/projeto, não classificado → fora da previsão
       Previsão = garantido + provável ponderado.
    2) Carteira a faturar: pedidos do Controle ainda não faturados, pelo mês de entrega. */
@@ -4349,8 +4349,8 @@ function avisoERP(){ const L=divergenciasERP().filter(x=>!EST.ano||String(x.a)==
    aparecem como potencial, mas não somam na previsão de pedidos. */
 const POLITICA_PADRAO=[
   {k:'Aprovado / aguardando PO',p:1,  camada:'Alta confiança',entra:true, cor:'#18794A'},
-  {k:'Em negociação',          p:.2, camada:'Provável',      entra:true, cor:'#4CAF7A'},
-  {k:'Obra em compra',         p:.5, camada:'Provável',      entra:true, cor:'#FF6600'},
+  {k:'Em negociação',          p:.5, camada:'Provável',      entra:true, cor:'#4CAF7A'},
+  {k:'Obra em compra',         p:.2, camada:'Provável',      entra:true, cor:'#FF6600'},
   {k:'Em disputa',             p:.25,camada:'Possível',      entra:false,cor:'#FF9A52'},
   {k:'Estudo / projeto',       p:.1, camada:'Possível',      entra:false,cor:'#8C8C8C'},
   {k:'Não classificado',       p:.2, camada:'Possível',      entra:false,cor:'#BDBDBD'}];
@@ -11991,7 +11991,7 @@ const GLOS=[
  ['Diferença de conciliação','Planilha oficial − soma dos pedidos identificados, nos meses fechados. Aparece em linha própria; não é distribuída entre vendedores, clientes ou produtos.'],
  ['Propostas emitidas','Documento enviado ao cliente: uma linha por código de proposta (última revisão), só no Ploomes (desde jul/2026). Não é pedido nem oportunidade.'],
  ['Oportunidade em aberto (pipeline)','Negócio aberto no Ploomes: posição de carteira no último export — não é recortado pelo período. Pipeline bruto = soma do valor integral.'],
- ['Valor ponderado','Valor integral × probabilidade da política única (classificação do negócio: aprovado 100%, em negociação 20%, obra em compra 50%, em disputa 25%, estudo/projeto 10%, não classificado 20%). Probabilidades convencionais, não estatística histórica.'],
+ ['Valor ponderado','Valor integral × probabilidade da política única (classificação do negócio: aprovado 100%, em negociação 50%, obra em compra 20%, em disputa 25%, estudo/projeto 10%, não classificado 20%). Probabilidades convencionais, não estatística histórica.'],
  ['Previsão de pedidos','Negócios com previsão de fechamento dentro do horizonte escolhido (a partir da data de referência), ponderados; só entram as classes "Alta confiança — aguardando pedido" e "Provável". Sem data ou com data vencida fica fora.'],
  ['Alta confiança — aguardando pedido','Negócio aprovado, aguardando a PO do cliente. Entra pelo valor cheio (100%). Era chamado "Garantido".'],
  ['Saldo a faturar','Com a Carteira de faturamento carregada: valor do pedido − já faturado (oficial). Sem ela: valor INTEGRAL dos pedidos do Controle não faturados — não é saldo financeiro confirmado.'],
