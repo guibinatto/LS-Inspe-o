@@ -452,4 +452,5 @@ A pedido do diretor comercial: "Em negociação" passou de 20% para 50% e "Obra 
 - Alternativa não escolhida (`FASE_ALT`) conta em Propostas e fica fora das três colunas.
 - Ordem por quantidade (padrão) ou valor (`PEM.ord`); mostra 20, botão "ver todas" (`PEM.todas`). Cada número abre as propostas (`dr-p-emp`).
 - `propEmpresaExcel()` baixa a planilha (aba por empresa + aba com as propostas). Entra no relatório completo de propostas.
+- A mesma tabela (`propEmpresaTabela(props,id)`) aparece na Consulta detalhada (`pq-emp`) com as propostas que a busca encontrou e os filtros da consulta. Estado por tabela em `PEM[id]`.
 - Teste: `testes/propostas-empresa.js`.

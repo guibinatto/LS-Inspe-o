@@ -5057,6 +5057,9 @@ function pqResultado(){
     ${kpi('Em aberto',fmtCompacto(vS(ab)),`${fmtN(ab.length)} negócios · ${fmtN(pr.length)} propostas (${fmtCompacto(vS(pr))})`,'ale')}
     ${kpi('Win rate',gan.length+per.length?fmtPct(gan.length/(gan.length+per.length),0):'—',`${fmtN(gan.length)} ganhos · ${fmtN(per.length)} perdidos (${fmtCompacto(vS(per))})${it.length?` · ${fmtN(it.length)} interações`:''}`,'az')}
   </div>`;
+  /* propostas por empresa: as propostas que a consulta encontrou, com os filtros da consulta */
+  if(pr.length){ const P=pr.map(o=>o.x).filter(Boolean);
+    h+=sec('Propostas por empresa',`${(ne=>`${fmtN(P.length)} ${P.length===1?'proposta encontrada':'propostas encontradas'} para ${fmtN(ne)} ${ne===1?'empresa':'empresas'}`)(new Set(P.map(p=>p.nCli)).size)}: ganhas, perdidas e em aberto, em quantidade e R$. Taxa de ganho = ganhas ÷ (ganhas + perdidas). ${PEM_ALT}`,'pq-emp-s')+propEmpresaTabela(P,'pq-emp'); }
   /* por mês: uma série por tipo do resultado, na cor do botão do tipo — o
      gráfico segue os botões. Sem tipo marcado: vendas, propostas, abertos,
      ganhos e perdidos (pedido repete a venda; cadastro não tem mês).
@@ -5349,32 +5352,37 @@ function propostasCorpo(){
 /* ---------- propostas por empresa: para quem mais propomos e o que aconteceu ----------
    Uma linha por cliente (nome normalizado do Ploomes), com o período e os filtros do painel.
    Situação da proposta = fase do negócio (ganha, perdida, em aberto), como no restante da tela. */
-const PEM={ord:'n',todas:false}; let PEML=[];
-function pemSet(k,v){ PEM[k]=v; render(); }
-function propEmpresaDados(props){
+/* estado por tabela: 'p-emp' (tela Propostas) e 'pq-emp' (Consulta detalhada) */
+const PEM={'p-emp':{ord:'n',todas:false},'pq-emp':{ord:'n',todas:false}}, PEML={}, PEMP={};
+function pemSet(id,k,v){ PEM[id][k]=v; if(id==='pq-emp')pqResultado(); else render(); }
+function propEmpresaDados(props,ord){
   const G=[...agrupa(props,p=>p.nCli||norm(p.cli||'')||'(sem cliente)').values()].map(v=>{
     const nome=(v.find(p=>p.cli)||{}).cli||'(sem cliente)', g=v.filter(p=>p.ganho), pe=v.filter(p=>p.perdido), ab=v.filter(p=>p.aberto);
     const vg=somar(g,p=>p.val), vp=somar(pe,p=>p.val);
     return {k:nome,v,n:v.length,t:somar(v,p=>p.val),g,pe,ab,vg,vp,va:somar(ab,p=>p.val),
       wr:(g.length+pe.length)?g.length/(g.length+pe.length):null,wrR:(vg+vp)?vg/(vg+vp):null};});
-  const ord=PEM.ord==='t'?(a,b)=>b.t-a.t||b.n-a.n:(a,b)=>b.n-a.n||b.t-a.t;
-  return G.sort(ord);
+  const o=ord||PEM['p-emp'].ord;
+  return G.sort(o==='t'?(a,b)=>b.t-a.t||b.n-a.n:(a,b)=>b.n-a.n||b.t-a.t);
 }
-function propEmpresaBloco(props){
-  const L=propEmpresaDados(props); PEML=L; const mostra=PEM.todas?L:L.slice(0,20);
-  const top=L.slice(0,10), tTop=somar(top,x=>x.t), tAll=somar(L,x=>x.t)||1;
-  const cel=(i,campo,arr,val,rot)=>arr.length?`<a class="pem-a" onclick="abrirDrill('p-emp',${JSON.stringify(L[i].k+' — '+rot).replace(/[&"<>]/g,_escA)},propsDrill(PEML[${i}].${campo}))"><b>${fmtN(arr.length)}</b><span class="l2">${fmtCompacto(val)}</span></a>`:'<span class="mut">—</span>';
-  const seg=`<span class="seg so-tela">${[['n','Por quantidade'],['t','Por valor']].map(([k,t])=>`<button class="${PEM.ord===k?'on':''}" onclick="pemSet('ord','${k}')">${t}</button>`).join('')}</span>`;
-  let h=sec('Propostas por empresa',`Para quem mais fazemos propostas e o que aconteceu com elas: ganhas, perdidas e em aberto, em quantidade e R$. ${fmtN(L.length)} empresas receberam propostas no recorte; as 10 primeiras somam ${fmtPct(tTop/tAll,0)} do valor proposto. Taxa de ganho = ganhas ÷ (ganhas + perdidas); as abertas ficam fora. Proposta alternativa não escolhida (o cliente fechou outra opção do mesmo negócio) conta em Propostas, mas não em ganhas, perdidas ou em aberto. Clique num número para ver as propostas.`,'prop-emp');
-  h+=card('',`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${seg}<button class="btn sec so-tela" onclick="propEmpresaExcel()">⬇ Planilha</button></div>`,
+/* tabela (sem o título da seção): reaproveitada na tela Propostas e na Consulta detalhada */
+function propEmpresaTabela(props,id){
+  const st=PEM[id], L=propEmpresaDados(props,st.ord); PEML[id]=L; PEMP[id]=props; const mostra=st.todas?L:L.slice(0,20);
+  const cel=(i,campo,arr,val,rot)=>arr.length?`<a class="pem-a" onclick="abrirDrill('${id}',${JSON.stringify(L[i].k+' — '+rot).replace(/[&"<>]/g,_escA)},propsDrill(PEML['${id}'][${i}].${campo}))"><b>${fmtN(arr.length)}</b><span class="l2">${fmtCompacto(val)}</span></a>`:'<span class="mut">—</span>';
+  const seg=L.length>1?`<span class="seg so-tela">${[['n','Por quantidade'],['t','Por valor']].map(([k,t])=>`<button class="${st.ord===k?'on':''}" onclick="pemSet('${id}','ord','${k}')">${t}</button>`).join('')}</span>`:'';
+  return card('',`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${seg}<button class="btn sec so-tela" onclick="propEmpresaExcel('${id}')">⬇ Planilha</button></div>`,
     tab([{t:'#',n:1},{t:'Empresa',f:1},{t:'Propostas',n:1},{t:'Ganhas',n:1},{t:'Perdidas',n:1},{t:'Em aberto',n:1},{t:'Taxa de ganho<span class="l2">qtd · R$</span>',n:1}],
       mostra.map((x,i)=>[fmtN(i+1),esc(x.k),cel(i,'v',x.v,x.t,'todas as propostas'),cel(i,'g',x.g,x.vg,'ganhas'),cel(i,'pe',x.pe,x.vp,'perdidas'),cel(i,'ab',x.ab,x.va,'em aberto'),
         x.wr==null?'<span class="mut">—</span>':`<b>${fmtPct(x.wr,0)}</b><span class="l2">${x.wrR==null?'—':fmtPct(x.wrR,0)}</span>`]))
-    +(L.length>20?`<div class="so-tela" style="margin-top:8px"><button class="btn sec" onclick="pemSet('todas',${!PEM.todas})">${PEM.todas?'Mostrar só as 20 primeiras':`Ver todas as ${fmtN(L.length)} empresas`}</button></div>`:'')
-    +'<div class="drill" id="dr-p-emp"></div>','pem');
-  return h;
+    +(L.length>20?`<div class="so-tela" style="margin-top:8px"><button class="btn sec" onclick="pemSet('${id}','todas',${!st.todas})">${st.todas?'Mostrar só as 20 primeiras':`Ver todas as ${fmtN(L.length)} empresas`}</button></div>`:'')
+    +`<div class="drill" id="dr-${id}"></div>`,'pem');
 }
-function propEmpresaExcel(){ const L=propEmpresaDados(propostasRecorte()), wb=XLSX.utils.book_new(), r2=v=>Math.round(v*100)/100, pc=v=>v==null?null:Math.round(v*1000)/10;
+const PEM_ALT='Proposta alternativa não escolhida (o cliente fechou outra opção do mesmo negócio) conta em Propostas, mas não em ganhas, perdidas ou em aberto. Negócio perdido antes de a proposta sair não aparece aqui, porque não há proposta.';
+function propEmpresaBloco(props){
+  const L=propEmpresaDados(props), tTop=somar(L.slice(0,10),x=>x.t), tAll=somar(L,x=>x.t)||1;
+  return sec('Propostas por empresa',`Para quem mais fazemos propostas e o que aconteceu com elas: ganhas, perdidas e em aberto, em quantidade e R$. ${fmtN(L.length)} empresas receberam propostas no recorte; as 10 primeiras somam ${fmtPct(tTop/tAll,0)} do valor proposto. Taxa de ganho = ganhas ÷ (ganhas + perdidas); as abertas ficam fora. ${PEM_ALT} Clique num número para ver as propostas.`,'prop-emp')
+    +propEmpresaTabela(props,'p-emp');
+}
+function propEmpresaExcel(id){ id=id||'p-emp'; const L=propEmpresaDados(PEMP[id]||propostasRecorte(),PEM[id].ord), wb=XLSX.utils.book_new(), r2=v=>Math.round(v*100)/100, pc=v=>v==null?null:Math.round(v*1000)/10;
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Empresa','Propostas','Valor proposto','Ganhas','Valor ganho','Perdidas','Valor perdido','Em aberto','Valor em aberto','Taxa de ganho qtd (%)','Taxa de ganho R$ (%)'],
     ...L.map(x=>[x.k,x.n,r2(x.t),x.g.length,r2(x.vg),x.pe.length,r2(x.vp),x.ab.length,r2(x.va),pc(x.wr),pc(x.wrR)])]),'Por empresa');
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Empresa','Proposta','Data','Situação','Vendedor','Divisão','Valor'],
