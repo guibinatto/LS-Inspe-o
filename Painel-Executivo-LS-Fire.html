@@ -4916,6 +4916,9 @@ function basePesq(){
     sit:[p.etapaPed||p.etapa,p.vFat?'faturado '+fmtCompacto(p.vFat)+' de '+fmtCompacto(p.vPed):'',p.dtEnt?'entrega '+fmtData(p.dtEnt)+(p.dtEnt<hoje()?' (atrasada)':''):''].filter(Boolean).join(' · ')}));
   propostasRecorte(true).forEach(p=>add({t:'proposta',x:p,cli:p.cli,resp:p.resp,anal:p.neg?analista(p.neg.orc):null,uf:p.ufCliente||p.ufDaObra,
     dt:p.dt,val:p.val,div:p.div,ref:'Prop '+p.cod,tit:p.neg?p.neg.titulo:p.fase,sit:p.fase}));
+  /* propostas do CRM do Omie (out/2025 a jul/2026, antes do Ploomes): o período da consulta decide quais entram */
+  propostasOmie().forEach(p=>{ const o=p.hist||{}; add({t:'proposta',x:p,cli:p.cli,resp:p.resp,anal:o.orc?analista(o.orc):null,
+    uf:p.ufCliente||p.ufDaObra||ufDeNome(o.uf),dt:p.dt,val:p.val,div:p.div,ref:'Omie '+p.cod,tit:o.oportunidade||p.fase,sit:p.fase+' · Omie'}); });
   M.negocios.forEach(n=>add({t:n.aberto?'aberto':n.ganho?'ganho':'perdido',x:n,cli:n.cli,resp:n.resp,anal:analista(n.orc),
     uf:n.ufCliente||n.ufDaObra,cid:n.cidadeCliente||n.cidade,dt:n.dtCri,val:n.vNum,div:n.div,ref:refNeg(n),tit:n.titulo,
     sit:n.aberto?n.certeza:n.perdido?(n.motivoPerda||'Perdido'):'Ganho'}));
@@ -5089,10 +5092,7 @@ function pqResultado(){
     ${kpi('Win rate',gan.length+per.length?fmtPct(gan.length/(gan.length+per.length),0):'—',`${fmtN(gan.length)} ganhos · ${fmtN(per.length)} perdidos (${fmtCompacto(vS(per))})${it.length?` · ${fmtN(it.length)} interações`:''}`,'az')}
   </div>`;
   /* propostas por empresa: as propostas que a consulta encontrou, com os filtros da consulta */
-  /* consulta de um cliente: junta as propostas do CRM do Omie dele (antes do Ploomes), no período e divisão da consulta */
-  const omC=PQ.ent&&PQ.ent.k==='cli'&&(!r.tipos.length||r.tipos.includes('proposta'))
-    ?propostasOmie().filter(p=>clis.has(p.nCli)&&perOK({t:'proposta',dt:p.dt},r.per)&&(!r.div||p.div===r.div)):[];
-  if(pr.length||omC.length){ const P=pr.map(o=>o.x).filter(Boolean).concat(omC);
+  if(pr.length){ const P=pr.map(o=>o.x).filter(Boolean);
     h+=sec('Propostas por empresa',`${(ne=>`${fmtN(P.length)} ${P.length===1?'proposta encontrada':'propostas encontradas'} para ${fmtN(ne)} ${ne===1?'empresa':'empresas'}`)(new Set(P.map(p=>p.nCli)).size)}: ganhas, perdidas e em aberto, em quantidade e R$. Taxa de ganho = ganhas ÷ (ganhas + perdidas). ${PEM_ALT}`,'pq-emp-s')+propEmpresaTabela(P,'pq-emp'); }
   /* por mês: uma série por tipo do resultado, na cor do botão do tipo — o
      gráfico segue os botões. Sem tipo marcado: vendas, propostas, abertos,
