@@ -445,3 +445,11 @@ Por analista comercial (campo "orçamentista" do negócio): fila de cotação (`
 ## Pesos da previsão (07/12/26)
 
 A pedido do diretor comercial: "Em negociação" passou de 20% para 50% e "Obra em compra" de 50% para 20%. Obra em compra só diz que o cliente está comprando, sem garantia de que compra da LS Fire; em negociação já é negociação conosco. Demais pesos inalterados. Editáveis em Dados e configurações (CFG.probs).
+
+## Propostas por empresa (tela Propostas e conversão, `prop-emp`)
+- `propEmpresaDados(props)` agrupa as propostas do recorte (`propostasRecorte()`, com período e filtros) pelo cliente normalizado (`p.nCli`).
+- Por empresa: propostas, ganhas, perdidas e em aberto, em quantidade e R$; taxa de ganho = ganhas ÷ (ganhas + perdidas), em qtd e em R$.
+- Alternativa não escolhida (`FASE_ALT`) conta em Propostas e fica fora das três colunas.
+- Ordem por quantidade (padrão) ou valor (`PEM.ord`); mostra 20, botão "ver todas" (`PEM.todas`). Cada número abre as propostas (`dr-p-emp`).
+- `propEmpresaExcel()` baixa a planilha (aba por empresa + aba com as propostas). Entra no relatório completo de propostas.
+- Teste: `testes/propostas-empresa.js`.

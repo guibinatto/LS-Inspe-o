@@ -1010,6 +1010,7 @@ body.rel-doc{background:#E6E6E6;margin:0}
 @media (max-width:760px){.funil-lin{grid-template-columns:90px 1fr;}.funil-num{grid-column:2}
   .bmeta-lin{grid-template-columns:80px 1fr}.bmeta-num{grid-column:2}}
 .kpi .pe .l2{display:block;margin-top:3px;color:var(--txt3)}
+.pem td .l2{display:block;font-size:11px;color:var(--txt3);font-weight:400}.pem th .l2{display:block;font-size:10px;font-weight:400}.pem .pem-a{cursor:pointer;display:block}.pem .pem-a:hover b{color:var(--lar);text-decoration:underline}.pem .mut{color:var(--txt3)}
 .kpi .pe .l2 b{font-family:Arial,Helvetica,sans-serif}
 
 
@@ -5342,8 +5343,43 @@ function propostasCorpo(){
         const vg=somar(g,p=>p.val),vp=somar(pe,p=>p.val);
         return [esc(x.k),fmtN(x.n),fmtBRL(x.t),fmtBRL(x.n?x.t/x.n:0),fmtN(ab.length),fmtN(g.length),fmtN(pe.length),
           (g.length+pe.length)?fmtPct(g.length/(g.length+pe.length),0):'—',(vg+vp)?fmtPct(vg/(vg+vp),0):'—'];})));
+  h+=propEmpresaBloco(props);
   return h;
 };
+/* ---------- propostas por empresa: para quem mais propomos e o que aconteceu ----------
+   Uma linha por cliente (nome normalizado do Ploomes), com o período e os filtros do painel.
+   Situação da proposta = fase do negócio (ganha, perdida, em aberto), como no restante da tela. */
+const PEM={ord:'n',todas:false}; let PEML=[];
+function pemSet(k,v){ PEM[k]=v; render(); }
+function propEmpresaDados(props){
+  const G=[...agrupa(props,p=>p.nCli||norm(p.cli||'')||'(sem cliente)').values()].map(v=>{
+    const nome=(v.find(p=>p.cli)||{}).cli||'(sem cliente)', g=v.filter(p=>p.ganho), pe=v.filter(p=>p.perdido), ab=v.filter(p=>p.aberto);
+    const vg=somar(g,p=>p.val), vp=somar(pe,p=>p.val);
+    return {k:nome,v,n:v.length,t:somar(v,p=>p.val),g,pe,ab,vg,vp,va:somar(ab,p=>p.val),
+      wr:(g.length+pe.length)?g.length/(g.length+pe.length):null,wrR:(vg+vp)?vg/(vg+vp):null};});
+  const ord=PEM.ord==='t'?(a,b)=>b.t-a.t||b.n-a.n:(a,b)=>b.n-a.n||b.t-a.t;
+  return G.sort(ord);
+}
+function propEmpresaBloco(props){
+  const L=propEmpresaDados(props); PEML=L; const mostra=PEM.todas?L:L.slice(0,20);
+  const top=L.slice(0,10), tTop=somar(top,x=>x.t), tAll=somar(L,x=>x.t)||1;
+  const cel=(i,campo,arr,val,rot)=>arr.length?`<a class="pem-a" onclick="abrirDrill('p-emp',${JSON.stringify(L[i].k+' — '+rot).replace(/[&"<>]/g,_escA)},propsDrill(PEML[${i}].${campo}))"><b>${fmtN(arr.length)}</b><span class="l2">${fmtCompacto(val)}</span></a>`:'<span class="mut">—</span>';
+  const seg=`<span class="seg so-tela">${[['n','Por quantidade'],['t','Por valor']].map(([k,t])=>`<button class="${PEM.ord===k?'on':''}" onclick="pemSet('ord','${k}')">${t}</button>`).join('')}</span>`;
+  let h=sec('Propostas por empresa',`Para quem mais fazemos propostas e o que aconteceu com elas: ganhas, perdidas e em aberto, em quantidade e R$. ${fmtN(L.length)} empresas receberam propostas no recorte; as 10 primeiras somam ${fmtPct(tTop/tAll,0)} do valor proposto. Taxa de ganho = ganhas ÷ (ganhas + perdidas); as abertas ficam fora. Proposta alternativa não escolhida (o cliente fechou outra opção do mesmo negócio) conta em Propostas, mas não em ganhas, perdidas ou em aberto. Clique num número para ver as propostas.`,'prop-emp');
+  h+=card('',`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${seg}<button class="btn sec so-tela" onclick="propEmpresaExcel()">⬇ Planilha</button></div>`,
+    tab([{t:'#',n:1},{t:'Empresa',f:1},{t:'Propostas',n:1},{t:'Ganhas',n:1},{t:'Perdidas',n:1},{t:'Em aberto',n:1},{t:'Taxa de ganho<span class="l2">qtd · R$</span>',n:1}],
+      mostra.map((x,i)=>[fmtN(i+1),esc(x.k),cel(i,'v',x.v,x.t,'todas as propostas'),cel(i,'g',x.g,x.vg,'ganhas'),cel(i,'pe',x.pe,x.vp,'perdidas'),cel(i,'ab',x.ab,x.va,'em aberto'),
+        x.wr==null?'<span class="mut">—</span>':`<b>${fmtPct(x.wr,0)}</b><span class="l2">${x.wrR==null?'—':fmtPct(x.wrR,0)}</span>`]))
+    +(L.length>20?`<div class="so-tela" style="margin-top:8px"><button class="btn sec" onclick="pemSet('todas',${!PEM.todas})">${PEM.todas?'Mostrar só as 20 primeiras':`Ver todas as ${fmtN(L.length)} empresas`}</button></div>`:'')
+    +'<div class="drill" id="dr-p-emp"></div>','pem');
+  return h;
+}
+function propEmpresaExcel(){ const L=propEmpresaDados(propostasRecorte()), wb=XLSX.utils.book_new(), r2=v=>Math.round(v*100)/100, pc=v=>v==null?null:Math.round(v*1000)/10;
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Empresa','Propostas','Valor proposto','Ganhas','Valor ganho','Perdidas','Valor perdido','Em aberto','Valor em aberto','Taxa de ganho qtd (%)','Taxa de ganho R$ (%)'],
+    ...L.map(x=>[x.k,x.n,r2(x.t),x.g.length,r2(x.vg),x.pe.length,r2(x.vp),x.ab.length,r2(x.va),pc(x.wr),pc(x.wrR)])]),'Por empresa');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Empresa','Proposta','Data','Situação','Vendedor','Divisão','Valor'],
+    ...L.flatMap(x=>x.v.map(p=>[x.k,p.cod,p.dt?isoD(p.dt):'',p.ganho?'Ganha':p.perdido?'Perdida':p.aberto?'Em aberto':p.fase,p.resp||'',p.div||'',r2(p.val||0)]))]),'Propostas');
+  XLSX.writeFile(wb,`LS-Fire-Propostas-por-empresa-${isoD(hoje())}.xlsx`); }
 
 /* ================= 3. NEGÓCIOS EM ABERTO ================= */
 /* ---------- funil de vendas em etapas (setas), na ordem do Ploomes ----------
@@ -10415,7 +10451,7 @@ const REL_TEMAS=[
  {k:'tRES',ic:'▤',nome:'Resultados e metas',per:'esteAno',desc:'Pedidos contra a meta, evolução, mês a mês e contra o ano anterior, vendedores, categoria fiscal, natureza, estados e principais clientes.',
    telas:{resultados:['kpi:resultados','res-bullet','res-ind','res-evo','res-rec','res-mes','res-yoy','q:v-vend','res-cat','q:v-cat','q:v-nat','m:v-mapa','q:v-uf','q:v-cli','res-spv','res-seq']}},
  {k:'tPRO',ic:'✎',nome:'Propostas e conversão',per:'esteTri',desc:'Propostas emitidas, conversão, velocidade, situação por vendedor, win rate, ciclo de venda e motivos de perda.',
-   telas:{propostas:['kpi:propostas','q:p-div','prop-funil','prop-aprov','prop-vel','t:velocidade-por-vendedor','t:por-vendedor-e-situacao','q:p-so','q:p-mes','q:p-uf','prop-conv','q:l-div','perd-ciclo','perd-wr','perd-dec','perd-mot','q:l-vend','q:l-mes']}},
+   telas:{propostas:['kpi:propostas','q:p-div','prop-funil','prop-aprov','prop-vel','t:velocidade-por-vendedor','t:por-vendedor-e-situacao','q:p-so','q:p-mes','q:p-uf','prop-emp','prop-conv','q:l-div','perd-ciclo','perd-wr','perd-dec','perd-mot','q:l-vend','q:l-mes']}},
  {k:'tCAR',ic:'◷',nome:'Carteira e faturamento',per:'esteMes',desc:'Faturamento realizado, saldo a faturar, previsão de faturamento pelo mês de entrega e os pedidos da carteira.',
    telas:{carteira:['kpi:carteira','cart-fat','cart-mes','cart-lista']}},
  {k:'tCTR',ic:'⟳',nome:'Contratos de serviço',per:'esteAno',desc:'Contratos vigentes e a vencer, vigências, faturamento mês a mês pelas OS, renovação no Ploomes, OS aguardando faturamento e sem contrato.',
@@ -10434,7 +10470,7 @@ var RELC={modelo:'rB'};
 const SEC_NOMES={'*':'Todas as seções','sup-exec':'Execução e resultado (8 semanas) e intervenção','sup-pend':'Pendências e situação das ações','pipe-casc':'Cascata do pipeline','pipe-etapa':'Distribuição por etapa','pipe-aging':'Envelhecimento','pipe-prev':'Previsão por mês','res-bullet':'Realizado contra a meta','eng-fila':'Fila de cotação','sup-topo':'Pendências','sup-agenda':'Agenda','sup-vend':'Situação por vendedor','sup-eng':'Fila dos analistas comerciais','sup-int':'Negócios para intervenção','sup-comp':'Compromissos em aberto','sup-reu':'Compromissos da última reunião','sup-prio':'Prioridades da semana',
  'atv-kpi':'Execução no período','atv-pessoa':'Interações vinculadas à carteira','atv-sem':'Interações por semana','atv-passos':'Próximos passos','pipe-insp':'Inspeção das oportunidades','pipe-mud':'Mudanças entre fotografias','pipe-comp':'Previsão e compromisso','pipe-conf2':'Confiabilidade das previsões','kpi:pipeline':'Indicadores do pipeline',
  'res-ind':'Indicadores do período','res-evo':'Evolução dentro do período','res-rec':'Plano de recuperação','res-yoy':'Comparação com o ano anterior','res-cat':'Mix por categoria (tabela)','q:v-cat':'Mix por categoria (gráficos)','q:c-top':'Top 10 clientes','q:v-cli':'Top 10 clientes','q:v-vend':'Pedidos por vendedor','des-ficha':'Ficha individual','des-vend':'Vendedores','des-meta':'Metas por vendedor',
- 'prop-conv':'Conversão e perdas','perd-wr':'Win rate','perd-mot':'Motivos de perda','prop-vel':'Velocidade das propostas','eng-sup':'Supervisão dos analistas comerciais','kpi:executiva':'Indicadores principais','exec-alertas':'Alertas de consistência','exec-div':'SEQ × SPV','exec-diag':'Destaques e riscos',
+ 'prop-conv':'Conversão e perdas','prop-emp':'Propostas por empresa','perd-wr':'Win rate','perd-mot':'Motivos de perda','prop-vel':'Velocidade das propostas','eng-sup':'Supervisão dos analistas comerciais','kpi:executiva':'Indicadores principais','exec-alertas':'Alertas de consistência','exec-div':'SEQ × SPV','exec-diag':'Destaques e riscos',
  'kpi:carteira':'Indicadores da carteira','cart-fat':'Faturamento realizado','cart-mes':'Previsão de faturamento','kpi:clientes':'Indicadores de clientes','res-spv':'Serviços (SPV): antes e depois da Amanda','res-seq':'Equipamentos (SEQ): onde está a queda','ctr-uf':'Onde estão os contratos','prop-aprov':'Aproveitamento das propostas','kpi:contratos':'Indicadores dos contratos','ctr-lista':'Contratos (lista)','ctr-vig':'Vigência dos contratos','ctr-mes':'Faturamento mês a mês dos contratos','ctr-renov':'Renovação dos contratos','ctr-ag':'OS aguardando faturamento','ctr-sn':'OS sem número de contrato','ctr-rec':'Receita mensal dos contratos','cli-abc':'Curva ABC de clientes','reu-ant':'Compromissos da reunião anterior','plano':'Plano de ação'};
 Object.assign(SEC_NOMES,{'kpi:pipeline':'Indicadores do pipeline','pipe-pos':'Posição do pipeline','pipe-pol':'Política de probabilidade','pipe-mes':'Previsão de pedidos por mês (política)','pipe-cob':'Cobertura da meta','pipe-div':'Pipeline por divisão',
  'q:n-div':'SEQ × SPV','pipe-estagios':'Distribuição atual por estágio','q:n-dono':'Por dono do negócio','t:origem-do-negocio':'Origem do negócio','t:segmento-do-cliente':'Segmento do cliente','q:n-so':'Por status da obra','q:n-id':'Idade dos negócios',
