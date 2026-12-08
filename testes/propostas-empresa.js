@@ -21,6 +21,13 @@ const { chromium } = require('playwright'), path = require('path');
   t(await p.evaluate(() => document.querySelectorAll('.pem tbody tr').length) === r.emp, 'ver todas mostra todas as empresas');
   await p.evaluate(() => { pemSet('p-emp', 'todas', false); pemSet('p-emp', 'ord', 't'); });
   t(await p.evaluate(() => { const L = propEmpresaDados(propostasRecorte()); return L.every((x, i) => !i || L[i - 1].t >= x.t); }), 'ordenar por valor');
+  /* clicar no nome filtra o painel inteiro por aquele cliente (etiqueta no topo) */
+  const fc = await p.evaluate(async () => { pemSet('p-emp', 'ord', 'n'); const a = document.querySelector('.pem .pem-n'), nome = a.textContent; a.click();
+    await new Promise(r => setTimeout(r, 400)); const P = propostasRecorte();
+    const r = { nome, n: P.length, um: new Set(P.map(p => p.cli)).size === 1, neg: F.neg.every(n => n.cli === nome || norm(n.cli) === norm(nome)), chip: /Cliente/.test(document.getElementById('filtros').innerText) };
+    limparDims(); await new Promise(r => setTimeout(r, 300)); r.volta = propostasRecorte().length; return r; });
+  t(fc.um && fc.neg && fc.chip, `clicar no nome filtra o painel por ${fc.nome} (${fc.n} propostas) e mostra a etiqueta`);
+  t(fc.volta === r.n, 'limpar o filtro volta ao recorte inteiro');
   /* consulta detalhada: buscar um cliente mostra a mesma tabela só com as propostas dele */
   const q = await p.evaluate(async () => { irTela('busca'); await new Promise(r => setTimeout(r, 300));
     const L = propEmpresaDados(propostasRecorte()), alvo = L.find(x => x.n >= 2) || L[0];

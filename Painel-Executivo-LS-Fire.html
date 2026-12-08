@@ -1010,7 +1010,7 @@ body.rel-doc{background:#E6E6E6;margin:0}
 @media (max-width:760px){.funil-lin{grid-template-columns:90px 1fr;}.funil-num{grid-column:2}
   .bmeta-lin{grid-template-columns:80px 1fr}.bmeta-num{grid-column:2}}
 .kpi .pe .l2{display:block;margin-top:3px;color:var(--txt3)}
-.pem td .l2{display:block;font-size:11px;color:var(--txt3);font-weight:400}.pem th .l2{display:block;font-size:10px;font-weight:400}.pem .pem-a{cursor:pointer;display:block}.pem .pem-a:hover b{color:var(--lar);text-decoration:underline}.pem .mut{color:var(--txt3)}
+.pem td .l2{display:block;font-size:11px;color:var(--txt3);font-weight:400}.pem th .l2{display:block;font-size:10px;font-weight:400}.pem .pem-a{cursor:pointer;display:block}.pem .pem-n{cursor:pointer;color:inherit;font-weight:600}.pem .pem-n:hover{color:var(--lar);text-decoration:underline}.pem .pem-a:hover b{color:var(--lar);text-decoration:underline}.pem .mut{color:var(--txt3)}
 .kpi .pe .l2 b{font-family:Arial,Helvetica,sans-serif}
 
 
@@ -3061,7 +3061,12 @@ const DIMS=[
  {id:'seg',rot:'Segmento',v:{neg:x=>x.segmento}},
  {id:'orc',rot:'Analista comercial',v:{neg:x=>analista(x.orc),ped:x=>analista(x.orc||x.orcNome),venda:x=>analistaVenda(x)}},
  {id:'etapaPed',rot:'Etapa produção',v:{ped:x=>x.etapa}},
- {id:'fonte',rot:'Fonte da venda',v:{venda:x=>x.fonte}}];
+ {id:'fonte',rot:'Fonte da venda',v:{venda:x=>x.fonte}},
+ /* cliente: sem lista no topo (seriam milhares); liga ao clicar no nome da empresa e aparece como etiqueta */
+ {id:'cli',rot:'Cliente',oculto:true,v:{neg:x=>x.nCli,venda:x=>x.nCli,ped:x=>x.nCli,emp:x=>x.nNome||norm(x.nome||'')}}];
+const CLI_NOME={}; const dimVal=(id,v)=>id==='cli'?(CLI_NOME[v]||v):v;
+function filtrarCliente(nCli,nome){ if(!nCli)return; CLI_NOME[nCli]=nome||nCli; EST.dims=Object.assign({},EST.dims,{cli:new Set([nCli])});
+  montarFiltros(); aplicar(); window.scrollTo({top:0,behavior:'smooth'}); }
 /* A venda consolidada é derivada: `reg` guarda o registro de origem (negócio do
    CRM ou pedido do Controle). Sem olhar para lá, filtrar por Etapa do CRM ou por
    Etapa de produção mexia nos negócios/pedidos e deixava as vendas intactas —
@@ -3076,7 +3081,7 @@ function leDim(d,x,tipo){
   }
   return v;
 }
-const dimOK=(x,tipo)=>DIMS.every(d=>{const sel=EST.dims[d.id];
+const dimOK=(x,tipo,sem)=>DIMS.every(d=>{const sel=EST.dims[d.id]; if(sem&&d.id===sem)return true;
   if(!sel||!sel.size)return true;
   const v=leDim(d,x,tipo);
   if(v==null||v==='')return d.v[tipo]?false:(tipo==='venda'?false:true);
@@ -3494,10 +3499,10 @@ function montarFiltros(){
   const cx=document.getElementById('filtros'); if(!cx)return;
   const chips=[];
   DIMS.forEach(d=>{ (EST.dims[d.id]||new Set()).forEach(v=>
-    chips.push(`<span class="chip"><b>${d.rot}</b> ${esc(v)} <span onclick="tirarDim(${jsq(d.id)},${JSON.stringify(v).replace(/[&"<>]/g,_escA)})">✕</span></span>`)); });
+    chips.push(`<span class="chip"><b>${d.rot}</b> ${esc(dimVal(d.id,v))} <span onclick="tirarDim(${jsq(d.id)},${JSON.stringify(v).replace(/[&"<>]/g,_escA)})">✕</span></span>`)); });
   const nAt=Object.values(EST.dims).filter(x=>x&&x.size).length;
   cx.innerHTML=`<button class="f-tog" onclick="this.parentElement.classList.toggle('aberto')">☰ Filtros${nAt?` (${nAt})`:''}</button><div class="f-corpo"><span class="rot">Filtros</span>`
-    +DIMS.map(d=>{ const vs=valoresDim(d); if(!vs.length)return '';
+    +DIMS.map(d=>{ if(d.oculto)return ''; const vs=valoresDim(d); if(!vs.length)return '';
       const sel=EST.dims[d.id]||new Set();
       const bases=[d.v.venda?'vendas':null,d.v.neg?'negócios':null,d.v.ped?'pedidos':null,d.v.emp?'clientes':null].filter(Boolean);
       return `<div class="fdrop"><button title="Filtra ${bases.join(', ')} — e as vendas derivadas deles" class="${sel.size?'ativo':''}" onclick="abrirDrop(event,${jsq(d.id)})">${d.rot}${sel.size?`<span class="cnt">${sel.size}</span>`:''} ▾</button>
@@ -4229,7 +4234,7 @@ function vendasAnoAnterior(){
 const varPct=(a,b)=>b?`<b style="color:var(--${a>=b?'ok':'err'})">${a>=b?'+':'−'}${fmtPct(Math.abs(a/b-1),0)}</b>`:'—';
 
 /* ---------- propostas do recorte (uma por código, última revisão) ---------- */
-function propostasRecorte(){ return propostasTodas().filter(p=>noAno(p)&&(!EST.div||p.div===EST.div)&&(!EST.vend||p.resp===EST.vend)&&(!p.neg||dimOK(p.neg,'neg'))); }
+function propostasRecorte(semCli){ const fc=!semCli&&EST.dims.cli&&EST.dims.cli.size?EST.dims.cli:null; return propostasTodas().filter(p=>noAno(p)&&(!EST.div||p.div===EST.div)&&(!EST.vend||p.resp===EST.vend)&&(!fc||fc.has(p.nCli))&&(!p.neg||dimOK(p.neg,'neg',semCli?'cli':null))); }
 /* todas as propostas consolidadas, sem recorte de período nem de pessoa */
 const FASE_ALT='Alternativa não escolhida';
 function propostasTodas(){
@@ -4883,7 +4888,7 @@ function basePesq(){
   (temCarteira()?M.carteira:(M.pedidos||[]).filter(p=>!p.faturado)).forEach(p=>add({t:'pedido',x:p,cli:p.cli,resp:p.resp,anal:p.orcNome,uf:p.ufCliente||p.uf,dt:p.dtEnt||p.dt,val:p.vNum,div:p.div,
     ref:p.fonte==='Carteira de faturamento'?'PV '+p.ov+(p.pc&&ehCodigo(p.pc)?' · PC '+p.pc:''):refPed(p),tit:p.catRot||p.cat||'',
     sit:[p.etapaPed||p.etapa,p.vFat?'faturado '+fmtCompacto(p.vFat)+' de '+fmtCompacto(p.vPed):'',p.dtEnt?'entrega '+fmtData(p.dtEnt)+(p.dtEnt<hoje()?' (atrasada)':''):''].filter(Boolean).join(' · ')}));
-  propostasRecorte().forEach(p=>add({t:'proposta',x:p,cli:p.cli,resp:p.resp,anal:p.neg?analista(p.neg.orc):null,uf:p.ufCliente||p.ufDaObra,
+  propostasRecorte(true).forEach(p=>add({t:'proposta',x:p,cli:p.cli,resp:p.resp,anal:p.neg?analista(p.neg.orc):null,uf:p.ufCliente||p.ufDaObra,
     dt:p.dt,val:p.val,div:p.div,ref:'Prop '+p.cod,tit:p.neg?p.neg.titulo:p.fase,sit:p.fase}));
   M.negocios.forEach(n=>add({t:n.aberto?'aberto':n.ganho?'ganho':'perdido',x:n,cli:n.cli,resp:n.resp,anal:analista(n.orc),
     uf:n.ufCliente||n.ufDaObra,cid:n.cidadeCliente||n.cidade,dt:n.dtCri,val:n.vNum,div:n.div,ref:refNeg(n),tit:n.titulo,
@@ -5354,6 +5359,7 @@ function propostasCorpo(){
    Situação da proposta = fase do negócio (ganha, perdida, em aberto), como no restante da tela. */
 /* estado por tabela: 'p-emp' (tela Propostas) e 'pq-emp' (Consulta detalhada) */
 const PEM={'p-emp':{ord:'n',todas:false},'pq-emp':{ord:'n',todas:false}}, PEML={}, PEMP={};
+function pemCli(_,nCli,nome){ filtrarCliente(nCli,nome); }
 function pemSet(id,k,v){ PEM[id][k]=v; if(id==='pq-emp')pqResultado(); else render(); }
 function propEmpresaDados(props,ord){
   const G=[...agrupa(props,p=>p.nCli||norm(p.cli||'')||'(sem cliente)').values()].map(v=>{
@@ -5371,7 +5377,7 @@ function propEmpresaTabela(props,id){
   const seg=L.length>1?`<span class="seg so-tela">${[['n','Por quantidade'],['t','Por valor']].map(([k,t])=>`<button class="${st.ord===k?'on':''}" onclick="pemSet('${id}','ord','${k}')">${t}</button>`).join('')}</span>`:'';
   return card('',`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${seg}<button class="btn sec so-tela" onclick="propEmpresaExcel('${id}')">⬇ Planilha</button></div>`,
     tab([{t:'#',n:1},{t:'Empresa',f:1},{t:'Propostas',n:1},{t:'Ganhas',n:1},{t:'Perdidas',n:1},{t:'Em aberto',n:1},{t:'Taxa de ganho<span class="l2">qtd · R$</span>',n:1}],
-      mostra.map((x,i)=>[fmtN(i+1),esc(x.k),cel(i,'v',x.v,x.t,'todas as propostas'),cel(i,'g',x.g,x.vg,'ganhas'),cel(i,'pe',x.pe,x.vp,'perdidas'),cel(i,'ab',x.ab,x.va,'em aberto'),
+      mostra.map((x,i)=>[fmtN(i+1),`<a class="pem-n" title="${id==='pq-emp'?'Consultar só este cliente':'Filtrar o painel por este cliente'}" onclick="${id==='pq-emp'?'pqEnt':'pemCli'}(${jsq('cli')},${JSON.stringify(x.v[0].nCli||'').replace(/[&"<>]/g,_escA)},${JSON.stringify(x.k).replace(/[&"<>]/g,_escA)})">${esc(x.k)}</a>`,cel(i,'v',x.v,x.t,'todas as propostas'),cel(i,'g',x.g,x.vg,'ganhas'),cel(i,'pe',x.pe,x.vp,'perdidas'),cel(i,'ab',x.ab,x.va,'em aberto'),
         x.wr==null?'<span class="mut">—</span>':`<b>${fmtPct(x.wr,0)}</b><span class="l2">${x.wrR==null?'—':fmtPct(x.wrR,0)}</span>`]))
     +(L.length>20?`<div class="so-tela" style="margin-top:8px"><button class="btn sec" onclick="pemSet('${id}','todas',${!st.todas})">${st.todas?'Mostrar só as 20 primeiras':`Ver todas as ${fmtN(L.length)} empresas`}</button></div>`:'')
     +`<div class="drill" id="dr-${id}"></div>`,'pem');
@@ -5379,7 +5385,7 @@ function propEmpresaTabela(props,id){
 const PEM_ALT='Proposta alternativa não escolhida (o cliente fechou outra opção do mesmo negócio) conta em Propostas, mas não em ganhas, perdidas ou em aberto. Negócio perdido antes de a proposta sair não aparece aqui, porque não há proposta.';
 function propEmpresaBloco(props){
   const L=propEmpresaDados(props), tTop=somar(L.slice(0,10),x=>x.t), tAll=somar(L,x=>x.t)||1;
-  return sec('Propostas por empresa',`Para quem mais fazemos propostas e o que aconteceu com elas: ganhas, perdidas e em aberto, em quantidade e R$. ${fmtN(L.length)} empresas receberam propostas no recorte; as 10 primeiras somam ${fmtPct(tTop/tAll,0)} do valor proposto. Taxa de ganho = ganhas ÷ (ganhas + perdidas); as abertas ficam fora. ${PEM_ALT} Clique num número para ver as propostas.`,'prop-emp')
+  return sec('Propostas por empresa',`Para quem mais fazemos propostas e o que aconteceu com elas: ganhas, perdidas e em aberto, em quantidade e R$. ${fmtN(L.length)} empresas receberam propostas no recorte; as 10 primeiras somam ${fmtPct(tTop/tAll,0)} do valor proposto. Taxa de ganho = ganhas ÷ (ganhas + perdidas); as abertas ficam fora. ${PEM_ALT} Clique no nome para filtrar o painel inteiro por aquela empresa (o filtro aparece no topo, ✕ para tirar); clique num número para ver as propostas.`,'prop-emp')
     +propEmpresaTabela(props,'p-emp');
 }
 function propEmpresaExcel(id){ id=id||'p-emp'; const L=propEmpresaDados(PEMP[id]||propostasRecorte(),PEM[id].ord), wb=XLSX.utils.book_new(), r2=v=>Math.round(v*100)/100, pc=v=>v==null?null:Math.round(v*1000)/10;
@@ -9397,7 +9403,7 @@ function indicadores(C){ const P=C.P; if(!P||!P.ini)return null;
   const aprox=per.filter(x=>dataPerda(x).aprox).length;
   /* recorte menor que o ano: perdas sem data que podem ser deste período (ficaram fora da contagem) */
   const semDataPossiveis=periodoAnual(P)?[]:perdasSemDataNo(P.ini,P.fim,neg.filter(n=>n.perdido).concat(hist.filter(o=>o.perdido)));
-  const props=propostasTodas().filter(p=>noP(p.dt)&&okV(p)&&(!div||p.div===div)&&(!p.neg||dimOK(p.neg,'neg')));
+  const fcR=EST.dims.cli&&EST.dims.cli.size?EST.dims.cli:null, props=propostasTodas().filter(p=>noP(p.dt)&&okV(p)&&(!div||p.div===div)&&(!fcR||fcR.has(p.nCli))&&(!p.neg||dimOK(p.neg,'neg')));
   const intAll=M.interacoes.filter(i=>!i.futura&&i.dt&&noP(i.dt)&&i.dt<=R&&okV(i)&&(!div||!i.div||i.div===div));
   const {out:inter,dup}=dedupInter(intAll), cli=new Set(inter.map(i=>i.nCli));
   const ciclos=gan.map(x=>x.dtCri&&x.dtVenda?diasDe(x.dtCri,x.dtVenda):null).filter(x=>x!=null&&x>=0).sort((a,b)=>a-b);
@@ -11171,7 +11177,7 @@ function semanaISO(d){ const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.
   const ini=new Date(Date.UTC(t.getUTCFullYear(),0,1)); return Math.ceil(((t-ini)/864e5+1)/7); }
 function recorteTexto(){
   const p=[EST.ano?`Ano ${EST.ano}`:'Todos os anos',EST.div||'SEQ + SPV',EST.vend||'Time inteiro'];
-  DIMS.forEach(d=>{const s=EST.dims[d.id]; if(s&&s.size)p.push(`${d.rot}: ${[...s].join(', ')}`);});
+  DIMS.forEach(d=>{const s=EST.dims[d.id]; if(s&&s.size)p.push(`${d.rot}: ${[...s].map(v=>dimVal(d.id,v)).join(', ')}`);});
   return p.join(' · ');
 }
 
