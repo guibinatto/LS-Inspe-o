@@ -5242,6 +5242,9 @@ function cicloVenda(){
   return {pl:pl.map(z=>z.d),plDiv:Object.fromEntries(DIVS.map(d=>[d,pl.filter(z=>divDe(z.x)===d).map(z=>z.d)])),om,omP};
 }
 const fD=(v,d)=>v==null?'—':fmtD(v,d==null?1:d).replace(/,0$/,'');
+/* ciclo médio de fechamento: dias da criação da oportunidade ao ganho, nos ganhos do ano
+   (Ploomes + histórico OMIE juntos) — o número único da capa da apresentação e dos relatórios */
+function cicloFech(){ const C=cicloVenda(), a=C.pl.concat(C.om); return {media:a.length?med(a):null,mediana:a.length?kMediana(a):null,n:a.length,C,rot:/^\d{4}$/.test(String(EST.ano))?'em '+EST.ano:'no histórico todo'}; }
 function secVelocidade(){
   const V=velocidade(); if(!V.ops.length&&!V.esp.length)return '';
   const cls=V.noPrazo==null?'neutro':V.noPrazo>=.8?'ok':V.noPrazo>=.6?'ale':'err', acima=V.esp.filter(e=>e.dias>V.sla);
@@ -8389,7 +8392,7 @@ function apresDados(){
     return {k:nomeCurto(k)||k,n:a.length,sem:sm.length,emDia:a.length-sm.length,vSem:somar(sm,z=>z.n.vNum||0),fups:fupsPer.filter(i=>i.resp===k).length}; }).sort((a,b)=>b.n-a.n);
   const FUP={lim:fupLim,fu,sem:fuSem,vend:fuVend,fupsPer:fupsPer.length,semanas:Math.max(1,(Math.min(+(D_P_FIM(P)||R),+R)-(+P.ini||+R))/(7*864e5))};
   const fechado=!!(P.fim&&P.fim<R&&!(P.fimCal&&P.fimCal>=R));   /* período já encerrado: pipeline e previsão são posição de HOJE */
-  return {fechado,FUP,PP,prevMes,camadas,porSit,ateDez,pedAno,metaAno,R,P,X,div,vend,a,pulso,etapas,perd,mot,sf,C,V,renov,recMensal,cli,totCli,pipeV,ab,
+  return {ciclo:cicloFech(),fechado,FUP,PP,prevMes,camadas,porSit,ateDez,pedAno,metaAno,R,P,X,div,vend,a,pulso,etapas,perd,mot,sf,C,V,renov,recMensal,cli,totCli,pipeV,ab,
     recorte:[EST.vend,EST.div].filter(Boolean).join(' · ')||'Time inteiro · SEQ + SPV',logo:(document.querySelector('.rail .marca img')||{}).src||''}; }
 
 /* identidade LS Fire (padrão corporativo): logo colorido para fundo claro, versão
@@ -8610,7 +8613,7 @@ function apresentacaoHTML(op){ op=op||{}; const MOD=op.modelo||APRES_MODELOS[0],
     <div class="capa-t"><img src="${LSF_LOGO_NEG}" alt="LS Fire"><div class="capa-k">Diretoria Comercial · ${e(MOD.nome)}</div>
       <h1>${e(MOD.t[0])} <span class="lar">${e(typeof MOD.t[1]==='function'?MOD.t[1](D.P):MOD.t[1])}</span></h1>
       <p class="capa-sub">${e(D.P.rot)} · ${e(D.recorte)}</p>
-      <div class="capa-n">${[[mi(X.ped),'em pedidos'],[mi(D.pipeV),'em pipeline'+(D.fechado?' (posição em '+fmtData(R).slice(0,5)+')':'')],[mi(D.PP.previsao),'previstos em 3 meses'+(D.fechado?' (a partir de '+fmtData(R).slice(0,5)+')':'')]].map(([v,t],i)=>`<div style="--d:${600+i*180}ms"><b class="cnt">${e(v)}</b><span>${t}</span></div>`).join('')}</div><div class="capa-cue"><i></i>Role para ver a apresentação</div></div>
+      <div class="capa-n">${[[mi(X.ped),'em pedidos'],[mi(D.pipeV),'em pipeline'+(D.fechado?' (posição em '+fmtData(R).slice(0,5)+')':'')],[mi(D.PP.previsao),'previstos em 3 meses'+(D.fechado?' (a partir de '+fmtData(R).slice(0,5)+')':'')],...(D.ciclo.media!=null?[[fD(D.ciclo.media,0)+' dias','ciclo médio de fechamento '+D.ciclo.rot]]:[])].map(([v,t],i)=>`<div style="--d:${600+i*180}ms"><b class="cnt">${e(v)}</b><span>${t}</span></div>`).join('')}</div><div class="capa-cue"><i></i>Role para ver a apresentação</div></div>
     <div class="capa-simb" aria-hidden="true"></div></div></section>
   ${faixa}
   ${FU?apresCapsFuturo(FU,{sec,tit,big,barras,e,mi,pc,num,R,X},'pre'):''}
@@ -8703,6 +8706,8 @@ function apresentacaoHTML(op){ op=op||{}; const MOD=op.modelo||APRES_MODELOS[0],
        <div class="meta-l"><div><i style="background:#FF6600"></i><b>${e(mi(vend))}</b><span>já vendido em ${R.getFullYear()}</span></div><div><i style="background:#FFB27F"></i><b>${e(mi(prev))}</b><span>previsto até dezembro</span></div>${desc?`<div><i class="hach"></i><b>${e(mi(desc))}</b><span>falta, sem negócio previsto</span></div>`:''}</div></div>`; })():''}
 `; })())}
   ${sec('propostas','alt',`${tit('Propostas e','conversão',`${fmtN(X.props)} propostas emitidas, ${e(mi(X.propsV))} em propostas no período.`)}
+     ${D.ciclo.n?(()=>{ const K=D.ciclo, C=K.C, md=a=>a.length?fD(med(a),0)+' dias':'—';
+       return `<div class="facts">${[[fD(K.media,0)+' dias',`ciclo médio de fechamento ${K.rot} · mediana ${fD(K.mediana,0)} · ${fmtN(K.n)} ganhos`],[md(C.pl),'até ganhar no Ploomes (desde jul/2026)'],[md(C.om),'até ganhar no histórico OMIE'],[md(C.omP),'até perder no histórico OMIE']].map(([b,t])=>`<div class="fact"><b>${e(b)}</b><span>${e(t)}</span></div>`).join('')}</div>`; })():''}
      <div class="stage waf-g"><div><div class="st-t">Conversão <span>${fmtN(X.gan)} ganhos e ${fmtN(X.per)} perdidos</span></div><div class="waf" role="img" aria-label="${waf} de cada 100 negócios decididos viraram pedido">${Array.from({length:100},(_,i)=>`<i class="${i<waf?'on':''}" style="--d:${i*14}ms"></i>`).join('')}</div>
          <p style="margin-top:12px"><b class="lar" style="font-family:var(--tit);font-size:var(--s2)">${waf}%</b> <span class="mut">dos decididos viraram pedido</span></p></div>
        <div><div class="st-t">Por que se perde <span>valor perdido por motivo</span></div>${D.mot.length?(()=>{ const mxM=Math.max(1,...D.mot.map(m=>m.v)); return `<div class="perdas">${D.mot.map((m,i)=>`<div class="pm">
@@ -11595,6 +11600,8 @@ async function gerarRelatorio(opt){
   const capa=`<section class="rel-pag rel-capa"><div class="rel-capa-faixa">${logo?`<img src="${logo}" alt="">`:''}<span>LS FIRE · COMERCIAL</span></div>
     <div class="rel-capa-corpo"><small>${esc(P.nome)} · Semana ${sem}</small><h1>${(t=>{ const w=String(t).trim().split(/\s+/); return w.length>1?esc(w.slice(0,-1).join(' '))+' <span style="color:var(--lar-txt)">'+esc(w[w.length-1])+'</span>':`<span style="color:var(--lar-txt)">${esc(t)}</span>`; })(tit)}</h1>
       <p><b>Período:</b> ${esc(PER.rot)} · <b>Referência:</b> ${fmtData(hoje())}${REF_DATA?' (fixada)':''} · ${esc(recorteTexto())}</p>
+      ${(()=>{ const X=indicadoresPeriodo(PER)||{}, K=cicloFech();
+        return `<div class="rel-capa-kpis"><div><span>Pedidos no período</span><b>${esc(fmtCompacto(X.ped||0))}</b></div><div><span>Pipeline aberto</span><b>${esc(fmtCompacto(somar(F.ab,n=>n.vNum||0)))}</b></div><div><span>Ciclo médio de fechamento</span><b>${K.media!=null?esc(fD(K.media,0))+' dias':'—'}</b>${K.n?`<span style="text-transform:none;letter-spacing:0">mediana ${esc(fD(K.mediana,0))} · ${fmtN(K.n)} ganhos ${esc(K.rot)}</span>`:''}</div></div>`; })()}
       <ol class="rel-sum">${sumario}</ol>
       <p class="rel-capa-data">Gerado em ${fmtData(agora)} às ${String(agora.getHours()).padStart(2,'0')}:${String(agora.getMinutes()).padStart(2,'0')} · ${esc(relDataBase())}</p></div>${rod}</section>`;
   const corpo=paginas.map((p,i)=>`<section class="rel-pag${p.alta?' alta':''}">${cab(i+2)}<div class="rel-conteudo">${p.itens.join('')}</div>${rod}</section>`).join('');

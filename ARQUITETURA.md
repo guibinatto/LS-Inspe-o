@@ -457,3 +457,8 @@ A pedido do diretor comercial: "Em negociação" passou de 20% para 50% e "Obra 
 - **Propostas do CRM do Omie** (`propostasOmie()`): as oportunidades do Histórico OMIE (out/2025 a jul/2026, antes do Ploomes) entram como propostas na tela Propostas, nesta tabela (`propostasRecorte(semCli,true)`) e na Consulta detalhada, como registros do tipo proposta em `basePesq()` (ref. "Omie …", situação "… · Omie"; o período da consulta decide quais entram). Regras: conquistado → Ganha, perdido → Perdida, ativo/suspenso → "Sem desfecho (Omie)" (fora de Em aberto e da taxa de ganho), cancelado → "Cancelada (Omie)" (só no total). Revisões do mesmo número ficam só na mais recente; espelhos "PL-…" e oportunidades que repetem uma proposta do Ploomes (mesmo cliente, ±45 dias, valor ±2%) ficam fora. Com outros filtros de dimensão (além de cliente) elas não entram, pois não têm negócio do Ploomes.
 - O Histórico OMIE vem da API (`omie_coletar.py`, bases `crm_*`) a cada atualização automática: `omie_para_planilha.py` gera `API-Omie_CRM.xlsx` com as mesmas colunas da exportação manual.
 - Teste: `testes/propostas-empresa.js`.
+
+## Ciclo médio de fechamento (capa da apresentação, capítulo Propostas e capa dos relatórios)
+- `cicloFech()` junta os ganhos do ano de `cicloVenda()` (Ploomes + histórico OMIE): média, mediana e quantidade; `rot` diz o ano ("em 2026") ou "no histórico todo".
+- Aparece na capa da apresentação de rolagem (4º número), no capítulo Propostas (média, até ganhar no Ploomes e no OMIE, até perder no OMIE) e na capa dos relatórios (`rel-capa-kpis`: pedidos, pipeline e ciclo).
+- O detalhe continua na tela Propostas e conversão, seção "Ciclo de venda".
