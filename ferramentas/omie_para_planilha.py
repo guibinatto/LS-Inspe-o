@@ -262,6 +262,54 @@ def montar(pasta, hoje=None):
     return {'itens': linhas, 'produtos': prods, 'fiscal': fiscal, 'anexos': anexos, 'parcelas': parcelas}, len(pedidos), cancelados
 
 
+# CRM do Omie -> mesmo formato da exportação "Histórico" (oportunidades) que o painel já lê
+CAB_CRM = ['Número', 'Oportunidade', 'Conta', 'Conta Estado', 'CNPJ/CPF da Conta', 'Solução', 'Eng. Aplicação', 'Eng. Vendas',
+           'Origem', 'Tipo', 'Fase Atual', 'Status', 'Motivo de Conclusão', 'Data de Inclusão', 'Data de Input', 'Data de Conclusão',
+           'Produtos', 'Serviços', 'Recorrência', 'Meses', 'Ticket Calculado', 'Temperatura', 'Previsão Ano', 'Previsão Mês',
+           'Parceiro/Equipe', 'Finder', 'Data de Atualização', 'Vertical']
+MESES = ['', 'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
+
+
+def montar_crm(pasta):
+    """Uma linha por oportunidade do CRM do Omie. Sem a coleta do CRM, devolve None (o painel mantém o histórico)."""
+    ops = ler(pasta, 'crm_oportunidades', False)
+    if not ops:
+        return None
+    def tab(nome, cod, *campos):
+        out = {}
+        for x in ler(pasta, nome, False):
+            out[x.get(cod)] = next((txt(x.get(c)) for c in campos if txt(x.get(c))), '')
+        return out
+    contas = {(c.get('identificacao') or {}).get('nCod'): c for c in ler(pasta, 'crm_contas', False)}
+    usuarios = tab('crm_usuarios', 'nCodigo', 'cNome')
+    # fase: o nome que a LS Fire deu (cDescrUsuario, ex. "Propostas Enviadas"), como na exportação; senão o padrão
+    fases, status = tab('crm_fases', 'nCodigo', 'cDescrUsuario', 'cDescrPadrao'), tab('crm_status', 'nCodigo', 'cDescricao', 'cDescStatus', 'cNome')
+    motivos, solucoes = tab('crm_motivos', 'nCodigo', 'cDescricao', 'cDescMotivo', 'cNome'), tab('crm_solucoes', 'nCodigo', 'cDescricao', 'cDescSolucao', 'cNome')
+    origens, tipos = tab('crm_origens', 'nCodigo', 'cDescricao', 'cDescOrigem', 'cNome'), tab('crm_tipos', 'nCodigo', 'cDescricao', 'cNome')
+    parceiros, finders = tab('crm_parceiros', 'nCodigo', 'cDescricao', 'cNome'), tab('crm_finders', 'nCodigo', 'cNome', 'cDescricao')
+    verticais = tab('crm_verticais', 'nCodigo', 'cDescricao', 'cNome')
+    def fase(cod):
+        return re.sub(r'^\d+\s*', '', fases.get(cod, '')) or ND   # "06 Conclusão" -> "Conclusão"
+    linhas = []
+    for o in ops:
+        i, e, fs = o.get('identificacao') or {}, o.get('envolvidos') or {}, o.get('fasesStatus') or {}
+        oi, pt, tk = o.get('outrasInf') or {}, o.get('previsaoTemp') or {}, o.get('ticket') or {}
+        c = contas.get(i.get('nCodConta')) or {}
+        ci, ce = c.get('identificacao') or {}, c.get('endereco') or {}
+        mes = pt.get('nMesPrev') or 0
+        linhas.append([txt(i.get('cNumOp')) or ND, txt(i.get('cDesOp')), txt(ci.get('cNome')) or txt(ci.get('cNomeFantasia')) or ND,
+                       txt(ce.get('cUF')) or ND, txt(ci.get('cDoc')), solucoes.get(i.get('nCodSolucao')) or ND,
+                       usuarios.get(e.get('nCodPrevenda')) or ND, usuarios.get(i.get('nCodVendedor')) or ND,
+                       origens.get(i.get('nCodOrigem')) or ND, tipos.get(oi.get('nCodTipo')) or ND, fase(fs.get('nCodFase')),
+                       status.get(fs.get('nCodStatus')) or ND, motivos.get(fs.get('nCodMotivo')) or ND,
+                       txt(oi.get('dInclusao')), txt(fs.get('dNovoLead')), txt(fs.get('dConclusao')),
+                       tk.get('nProdutos') or 0, tk.get('nServicos') or 0, tk.get('nRecorrencia') or 0, tk.get('nMeses') or 0, tk.get('nTicket') or 0,
+                       pt.get('nTemperatura'), pt.get('nAnoPrev'), MESES[mes] if 0 < mes <= 12 else '',
+                       parceiros.get(e.get('nCodParceiro')) or ND, finders.get(e.get('nCodFinder')) or ND,
+                       txt(oi.get('dAlteracao')), verticais.get(ci.get('nCodVert')) or ND])
+    return linhas
+
+
 def gravar(linhas, saida, cabecalhos=CABECALHOS, aba='Itens de venda'):
     from openpyxl import Workbook
     wb = Workbook(); ws = wb.active; ws.title = aba
@@ -288,6 +336,11 @@ def main():
         arq = f'{base}{nome}.xlsx'
         gravar(t[nome.lower()], arq, cab, aba)
         print(f'ok: {len(t[nome.lower()])} linhas -> {arq}')
+    crm = montar_crm(pasta)
+    if crm is not None:
+        arq = f'{base}CRM.xlsx'
+        gravar(crm, arq, CAB_CRM, 'Oportunidades')
+        print(f'ok: {len(crm)} oportunidades do CRM -> {arq}')
 
 
 if __name__ == '__main__':

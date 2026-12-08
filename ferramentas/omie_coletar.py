@@ -3,7 +3,8 @@
 
 Lê pedidos de venda (com itens), clientes, produtos, projetos, vendedores, notas fiscais,
 ordens de serviço, contratos, departamentos, categorias, etapas de faturamento e famílias pela
-API do Omie e grava cada um em JSON, para o painel importar.
+API do Omie e grava cada um em JSON, para o painel importar. Lê também o módulo de CRM
+(oportunidades, contas e tabelas de apoio), usado até a migração para o Ploomes.
 
 Segurança
 - As chaves vêm só das variáveis de ambiente OMIE_APP_KEY e OMIE_APP_SECRET (configuradas no
@@ -56,6 +57,20 @@ PERMITIDOS = {
     # anexos (só os nomes dos arquivos) das vendas, contratos e OS: uma consulta por documento,
     # depois de coletados pedidos, contratos e os — ver coletar_anexos()
     'anexos':        ('geral/anexo/',         'ListarAnexo',             'listaAnexos',        50,  {}),
+    # CRM do Omie (usado até a migração para o Ploomes, jul/2026): oportunidades = propostas antigas.
+    # omie_para_planilha.py transforma em API-Omie_CRM.xlsx, no mesmo formato da exportação "Histórico".
+    'crm_oportunidades': ('crm/oportunidades/', 'ListarOportunidades', 'cadastros', 100, {}),
+    'crm_contas':        ('crm/contas/',        'ListarContas',        'cadastros', 100, {}),
+    'crm_usuarios':      ('crm/usuarios/',      'ListarUsuarios',      'cadastros', 500, {}),
+    'crm_fases':         ('crm/fases/',         'ListarFases',         'cadastros', 500, {}),
+    'crm_status':        ('crm/status/',        'ListarStatus',        'cadastros', 500, {}),
+    'crm_motivos':       ('crm/motivos/',       'ListarMotivos',       'cadastros', 500, {}),
+    'crm_solucoes':      ('crm/solucoes/',      'ListarSolucoes',      'cadastros', 500, {}),
+    'crm_origens':       ('crm/origens/',       'ListarOrigens',       'cadastros', 500, {}),
+    'crm_tipos':         ('crm/tipos/',         'ListarTipos',         'cadastros', 500, {}),
+    'crm_parceiros':     ('crm/parceiros/',     'ListarParceiros',     'cadastros', 500, {}),
+    'crm_finders':       ('crm/finders/',       'ListarFinders',       'cadastros', 500, {}),
+    'crm_verticais':     ('crm/verticais/',     'ListarVerticais',     'cadastros', 500, {}),
 }
 METODOS_OK = {m for _, m, _, _, _ in PERMITIDOS.values()}
 PREFIXOS_CONSULTA = ('Listar', 'Consultar', 'Pesquisar')
@@ -212,7 +227,14 @@ def main():
         resumo, t0 = {}, time.time()
         def uma(nome):
             t = time.time()
-            regs = coletar_anexos(pasta, anteriores=anteriores) if nome == 'anexos' else coletar_base(nome)
+            try:
+                regs = coletar_anexos(pasta, anteriores=anteriores) if nome == 'anexos' else coletar_base(nome)
+            except RuntimeError as e:
+                if not nome.startswith('crm_'):
+                    raise
+                # o CRM é complementar: se falhar, o resto da coleta segue e o painel mantém o histórico anterior
+                log(f'  ATENÇÃO {nome}: {str(e)[:160]} — segue sem o CRM')
+                return nome, -1
             with open(os.path.join(pasta, f'omie-{nome}.json'), 'w', encoding='utf-8') as f:
                 json.dump(regs, f, ensure_ascii=False)
             log(f'  {nome}: {len(regs)} registros em {time.time() - t:.0f} s')

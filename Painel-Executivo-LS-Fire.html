@@ -1836,7 +1836,7 @@ function limparCaches(){
   _IDXCAT=null; _IDX_PROPNEG=null; _IDX_NEGCLI=null; _IDX_EMP_C=null; _IDX_EMP_P=null; _vendFallback=null;
   _fatOfCache=null; _fatOfKey=''; _INI_BASE=null; _IDX_INT=null; _CONTAS_A=null; _ADIA=null;
   if(typeof _CTR!=='undefined')_CTR=null;
-  if(typeof _curto!=='undefined'){ _curto=null; _anal=null; _histUnico=null; _PQB=null; _PQI=null; }
+  if(typeof _curto!=='undefined'){ _curto=null; _anal=null; _histUnico=null; _PQB=null; _PQI=null; _PROPOMIE=null; }
 }
 function construir(){
   VALIDACAO.datas=[]; VALIDACAO.numeros=[];
@@ -2299,7 +2299,9 @@ const FASES_PROP=[
   {k:'Em cotação',   cor:'#FF9A52', desc:'ainda na casa: primeiro contato, cadastro, geração da cotação, envio PEC',
    rx:/primeiro contato|prospec|qualific|aprova[çc][ãa]o cadastral|gera[çc][ãa]o da cota|envio pec|elaborando/i},
   {k:'Outros',       cor:'#8C8C8C', desc:'estágio fora do funil de venda: pós-vendas ou sem estágio'},
-  {k:'Sem negócio',  cor:C_CINZA, desc:'o código da proposta não casou com nenhum negócio do CRM'}];
+  {k:'Sem negócio',  cor:C_CINZA, desc:'o código da proposta não casou com nenhum negócio do CRM'},
+  {k:'Sem desfecho (Omie)',cor:'#A07850', desc:'oportunidade do CRM do Omie que ficou ativa ou suspensa quando o CRM foi trocado pelo Ploomes (jul/2026)'},
+  {k:'Cancelada (Omie)',   cor:'#BDBDBD', desc:'oportunidade cancelada no CRM do Omie'}];
 const FASE_COR={}; FASES_PROP.forEach(f=>FASE_COR[f.k]=f.cor);
 const ORDEM_FASE=FASES_PROP.map(f=>f.k);
 /* índice código da proposta → negócio. Mesma regra de casamento que as telas
@@ -4234,7 +4236,12 @@ function vendasAnoAnterior(){
 const varPct=(a,b)=>b?`<b style="color:var(--${a>=b?'ok':'err'})">${a>=b?'+':'−'}${fmtPct(Math.abs(a/b-1),0)}</b>`:'—';
 
 /* ---------- propostas do recorte (uma por código, última revisão) ---------- */
-function propostasRecorte(semCli){ const fc=!semCli&&EST.dims.cli&&EST.dims.cli.size?EST.dims.cli:null; return propostasTodas().filter(p=>noAno(p)&&(!EST.div||p.div===EST.div)&&(!EST.vend||p.resp===EST.vend)&&(!fc||fc.has(p.nCli))&&(!p.neg||dimOK(p.neg,'neg',semCli?'cli':null))); }
+function propostasRecorte(semCli,comOmie){ const fc=!semCli&&EST.dims.cli&&EST.dims.cli.size?EST.dims.cli:null;
+  /* Omie só entra sem filtros de dimensão (além do cliente): os campos do Ploomes não existem lá */
+  const outrasDims=Object.entries(EST.dims).some(([k,v])=>k!=='cli'&&v&&v.size);
+  const om=comOmie&&!outrasDims?propostasOmie().filter(p=>noAno(p)&&(!EST.div||p.div===EST.div)&&(!EST.vend||p.resp===EST.vend)&&(!fc||fc.has(p.nCli))):[];
+  return om.concat(propostasRecortePl(fc,semCli)); }
+function propostasRecortePl(fc,semCli){ return propostasTodas().filter(p=>noAno(p)&&(!EST.div||p.div===EST.div)&&(!EST.vend||p.resp===EST.vend)&&(!fc||fc.has(p.nCli))&&(!p.neg||dimOK(p.neg,'neg',semCli?'cli':null))); }
 /* todas as propostas consolidadas, sem recorte de período nem de pessoa */
 const FASE_ALT='Alternativa não escolhida';
 function propostasTodas(){
@@ -4266,6 +4273,25 @@ function propostasTodas(){
   return props;
 }
 const ehProp=x=>x&&x.cod!==undefined&&x.itens!==undefined&&x.val!==undefined;
+/* Propostas do CRM do Omie (out/2025 a jul/2026, antes do Ploomes), vindas da base Histórico.
+   Uma por número (revisão repetida fica a mais recente); sai o espelho "PL-" e a que repete uma
+   proposta do Ploomes na transição (mesmo cliente, valor a 2% e data a 45 dias). Ativa ou suspensa
+   ficou congelada na migração: vai para "Sem desfecho (Omie)", fora do em aberto e da taxa de ganho. */
+let _PROPOMIE=null;
+function propostasOmie(){
+  if(_PROPOMIE)return _PROPOMIE;
+  const pl=propostasTodas(), porCli=agrupa(pl,p=>p.nCli), base=n=>String(n||'').replace(/\s*-\s*rev\s*\d+\s*$/i,'').trim();
+  const porNum=new Map();
+  histSemEspelho().forEach((o,i)=>{ if(/^PL-?\d+$/i.test(String(o.numero||'').trim()))return;
+    const b=base(o.numero), k=b&&b!=='N/D'?b:'#'+i, a=porNum.get(k); if(!a||(+o.dtCri||0)>(+a.dtCri||0))porNum.set(k,o); });
+  const repete=o=>(porCli.get(o.nCli)||[]).some(p=>p.dt&&o.dtCri&&Math.abs(p.dt-o.dtCri)<=45*864e5&&o.vNum>0&&Math.abs(p.val-o.vNum)<=.02*Math.max(p.val,o.vNum));
+  return _PROPOMIE=[...porNum.values()].filter(o=>!repete(o)).map(o=>{
+    const fase=o.ganho?'Ganha':o.perdido?'Perdida':o.cancelado&&norm(o.status)==='cancelado'?'Cancelada (Omie)':'Sem desfecho (Omie)';
+    return {cod:String(o.numero||'—'),itens:[],val:o.vNum||0,cli:o.cli,nCli:o.nCli,rev:(String(o.numero).match(/rev\s*(\d+)/i)||[,0])[1]*1,revs:1,
+      fase,resp:o.resp||null,neg:null,div:o.div||null,statusObra:null,dt:o.dtCri,ufCliente:o.ufCliente||null,ufDaObra:o.ufDaObra||null,
+      ganho:o.ganho,perdido:o.perdido,aberto:false,semDesfecho:fase==='Sem desfecho (Omie)',cancelada:fase==='Cancelada (Omie)',
+      fonte:'Omie',prodPrinc:o.solucao||'—',cat:o.solucaoCod||'—',hist:o}; });
+}
 /* drill de proposta agrupada: reaproveita o tipo propAgr do núcleo */
 const propsDrill=arr=>arr.map(p=>Object.assign({ehProp:true,nItens:(p.itens||[]).length,total:p.val,q:somar(p.itens||[],i=>i.q),
   cat:(p.itens&&p.itens[0])?p.itens[0].cat:'—',prodPrinc:(p.itens&&p.itens[0])?p.itens[0].prod:'(sem itens)',norma:p.norma||'N/I'},p));
@@ -5063,7 +5089,10 @@ function pqResultado(){
     ${kpi('Win rate',gan.length+per.length?fmtPct(gan.length/(gan.length+per.length),0):'—',`${fmtN(gan.length)} ganhos · ${fmtN(per.length)} perdidos (${fmtCompacto(vS(per))})${it.length?` · ${fmtN(it.length)} interações`:''}`,'az')}
   </div>`;
   /* propostas por empresa: as propostas que a consulta encontrou, com os filtros da consulta */
-  if(pr.length){ const P=pr.map(o=>o.x).filter(Boolean);
+  /* consulta de um cliente: junta as propostas do CRM do Omie dele (antes do Ploomes), no período e divisão da consulta */
+  const omC=PQ.ent&&PQ.ent.k==='cli'&&(!r.tipos.length||r.tipos.includes('proposta'))
+    ?propostasOmie().filter(p=>clis.has(p.nCli)&&perOK({t:'proposta',dt:p.dt},r.per)&&(!r.div||p.div===r.div)):[];
+  if(pr.length||omC.length){ const P=pr.map(o=>o.x).filter(Boolean).concat(omC);
     h+=sec('Propostas por empresa',`${(ne=>`${fmtN(P.length)} ${P.length===1?'proposta encontrada':'propostas encontradas'} para ${fmtN(ne)} ${ne===1?'empresa':'empresas'}`)(new Set(P.map(p=>p.nCli)).size)}: ganhas, perdidas e em aberto, em quantidade e R$. Taxa de ganho = ganhas ÷ (ganhas + perdidas). ${PEM_ALT}`,'pq-emp-s')+propEmpresaTabela(P,'pq-emp'); }
   /* por mês: uma série por tipo do resultado, na cor do botão do tipo — o
      gráfico segue os botões. Sem tipo marcado: vendas, propostas, abertos,
@@ -5295,13 +5324,14 @@ function secAproveitamento(){ const Q=aprovDados(); if(!Q)return '';
   return h; }
 
 function propostasCorpo(){
-  const props=propostasRecorte(); const r=resumo(props,p=>p.val);
+  const props=propostasRecorte(false,true); const r=resumo(props,p=>p.val);
+  const om=props.filter(p=>p.fonte==='Omie'), omSd=om.filter(p=>p.semDesfecho), omCa=om.filter(p=>p.cancelada);
   const ab=props.filter(p=>p.aberto), g=props.filter(p=>p.ganho), pe=props.filter(p=>p.perdido);
   let h=card('Definições e denominadores',`<b>Negócio</b> = oportunidade no Ploomes (uma obra/cliente). <b>Proposta</b> = documento emitido para um negócio; conta uma vez, na <b>última revisão</b>. <b>Revisão</b> = nova versão da mesma proposta (não soma de novo). <b>Item</b> = produto dentro da proposta. <b>Pedido</b> = compra confirmada (Controle de Pedidos).
     <b>Win rate</b> = ganhos ÷ (ganhos + perdidos) entre os negócios <b>decididos</b> no período — os <b>abertos não são perdas</b> e ficam fora do denominador. <b>Propostas ganhas</b> = propostas cujo negócio foi ganho (base: propostas emitidas). <b>Coorte</b> = propostas emitidas num mês acompanhadas até o desfecho.`,'','defs');
   h+=`<div class="g g4 kpis-2">
-   ${kpi('Propostas',fmtCompacto(r.t),`${fmtN(r.n)} propostas · ticket ${fmtCompacto(r.n?r.t/r.n:0)}<span class="l2">só Ploomes, desde jul/2026</span>`,'lar')}
-   ${kpi('Em aberto',fmtCompacto(somar(ab,p=>p.val)),`${fmtN(ab.length)} propostas vivas`,'az')}
+   ${kpi('Propostas',fmtCompacto(r.t),`${fmtN(r.n)} propostas · ticket ${fmtCompacto(r.n?r.t/r.n:0)}<span class="l2">${om.length?`Ploomes desde jul/2026 + ${fmtN(om.length)} do CRM do Omie (out/2025 a jul/2026)`:'Ploomes, desde jul/2026'}</span>`,'lar')}
+   ${kpi('Em aberto',fmtCompacto(somar(ab,p=>p.val)),`${fmtN(ab.length)} propostas vivas${omSd.length?`<span class="l2">fora: ${fmtN(omSd.length)} sem desfecho no Omie (${fmtCompacto(somar(omSd,p=>p.val))})</span>`:''}`,'az')}
    ${kpi('Ganhas',fmtCompacto(somar(g,p=>p.val)),`${fmtN(g.length)} propostas`,'ok')}
    ${kpi('Perdidas',fmtCompacto(somar(pe,p=>p.val)),`${fmtN(pe.length)} propostas`,'err')}
   </div>`;
@@ -5365,7 +5395,8 @@ function propEmpresaDados(props,ord){
   const G=[...agrupa(props,p=>p.nCli||norm(p.cli||'')||'(sem cliente)').values()].map(v=>{
     const nome=(v.find(p=>p.cli)||{}).cli||'(sem cliente)', g=v.filter(p=>p.ganho), pe=v.filter(p=>p.perdido), ab=v.filter(p=>p.aberto);
     const vg=somar(g,p=>p.val), vp=somar(pe,p=>p.val);
-    return {k:nome,v,n:v.length,t:somar(v,p=>p.val),g,pe,ab,vg,vp,va:somar(ab,p=>p.val),
+    const sd=v.filter(p=>p.semDesfecho);
+    return {k:nome,v,n:v.length,t:somar(v,p=>p.val),g,pe,ab,sd,vs:somar(sd,p=>p.val),vg,vp,va:somar(ab,p=>p.val),
       wr:(g.length+pe.length)?g.length/(g.length+pe.length):null,wrR:(vg+vp)?vg/(vg+vp):null};});
   const o=ord||PEM['p-emp'].ord;
   return G.sort(o==='t'?(a,b)=>b.t-a.t||b.n-a.n:(a,b)=>b.n-a.n||b.t-a.t);
@@ -5376,23 +5407,23 @@ function propEmpresaTabela(props,id){
   const cel=(i,campo,arr,val,rot)=>arr.length?`<a class="pem-a" onclick="abrirDrill('${id}',${JSON.stringify(L[i].k+' — '+rot).replace(/[&"<>]/g,_escA)},propsDrill(PEML['${id}'][${i}].${campo}))"><b>${fmtN(arr.length)}</b><span class="l2">${fmtCompacto(val)}</span></a>`:'<span class="mut">—</span>';
   const seg=L.length>1?`<span class="seg so-tela">${[['n','Por quantidade'],['t','Por valor']].map(([k,t])=>`<button class="${st.ord===k?'on':''}" onclick="pemSet('${id}','ord','${k}')">${t}</button>`).join('')}</span>`:'';
   return card('',`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${seg}<button class="btn sec so-tela" onclick="propEmpresaExcel('${id}')">⬇ Planilha</button></div>`,
-    tab([{t:'#',n:1},{t:'Empresa',f:1},{t:'Propostas',n:1},{t:'Ganhas',n:1},{t:'Perdidas',n:1},{t:'Em aberto',n:1},{t:'Taxa de ganho<span class="l2">qtd · R$</span>',n:1}],
-      mostra.map((x,i)=>[fmtN(i+1),`<a class="pem-n" title="${id==='pq-emp'?'Consultar só este cliente':'Filtrar o painel por este cliente'}" onclick="${id==='pq-emp'?'pqEnt':'pemCli'}(${jsq('cli')},${JSON.stringify(x.v[0].nCli||'').replace(/[&"<>]/g,_escA)},${JSON.stringify(x.k).replace(/[&"<>]/g,_escA)})">${esc(x.k)}</a>`,cel(i,'v',x.v,x.t,'todas as propostas'),cel(i,'g',x.g,x.vg,'ganhas'),cel(i,'pe',x.pe,x.vp,'perdidas'),cel(i,'ab',x.ab,x.va,'em aberto'),
-        x.wr==null?'<span class="mut">—</span>':`<b>${fmtPct(x.wr,0)}</b><span class="l2">${x.wrR==null?'—':fmtPct(x.wrR,0)}</span>`]))
+    (()=>{ const temSd=L.some(x=>x.sd.length); return tab([{t:'#',n:1},{t:'Empresa',f:1},{t:'Propostas',n:1},{t:'Ganhas',n:1},{t:'Perdidas',n:1},{t:'Em aberto',n:1}].concat(temSd?[{t:'Sem desfecho<span class="l2">CRM do Omie</span>',n:1}]:[],[{t:'Taxa de ganho<span class="l2">qtd · R$</span>',n:1}]),
+      mostra.map((x,i)=>[fmtN(i+1),`<a class="pem-n" title="${id==='pq-emp'?'Consultar só este cliente':'Filtrar o painel por este cliente'}" onclick="${id==='pq-emp'?'pqEnt':'pemCli'}(${jsq('cli')},${JSON.stringify(x.v[0].nCli||'').replace(/[&"<>]/g,_escA)},${JSON.stringify(x.k).replace(/[&"<>]/g,_escA)})">${esc(x.k)}</a>`,cel(i,'v',x.v,x.t,'todas as propostas'),cel(i,'g',x.g,x.vg,'ganhas'),cel(i,'pe',x.pe,x.vp,'perdidas'),cel(i,'ab',x.ab,x.va,'em aberto')].concat(temSd?[cel(i,'sd',x.sd,x.vs,'sem desfecho no Omie')]:[],[
+        x.wr==null?'<span class="mut">—</span>':`<b>${fmtPct(x.wr,0)}</b><span class="l2">${x.wrR==null?'—':fmtPct(x.wrR,0)}</span>`]))); })()
     +(L.length>20?`<div class="so-tela" style="margin-top:8px"><button class="btn sec" onclick="pemSet('${id}','todas',${!st.todas})">${st.todas?'Mostrar só as 20 primeiras':`Ver todas as ${fmtN(L.length)} empresas`}</button></div>`:'')
     +`<div class="drill" id="dr-${id}"></div>`,'pem');
 }
-const PEM_ALT='Proposta alternativa não escolhida (o cliente fechou outra opção do mesmo negócio) conta em Propostas, mas não em ganhas, perdidas ou em aberto. Negócio perdido antes de a proposta sair não aparece aqui, porque não há proposta.';
+const PEM_ALT='Entram as propostas do Ploomes (desde jul/2026) e as oportunidades do CRM do Omie (out/2025 a jul/2026, antes da migração). No Omie, o que ficou ativo quando o CRM foi trocado está em "Sem desfecho": fora do em aberto e da taxa de ganho. Proposta alternativa não escolhida e oportunidade cancelada no Omie contam em Propostas, mas em nenhuma das colunas. Negócio perdido antes de a proposta sair não aparece, porque não há proposta.';
 function propEmpresaBloco(props){
   const L=propEmpresaDados(props), tTop=somar(L.slice(0,10),x=>x.t), tAll=somar(L,x=>x.t)||1;
   return sec('Propostas por empresa',`Para quem mais fazemos propostas e o que aconteceu com elas: ganhas, perdidas e em aberto, em quantidade e R$. ${fmtN(L.length)} empresas receberam propostas no recorte; as 10 primeiras somam ${fmtPct(tTop/tAll,0)} do valor proposto. Taxa de ganho = ganhas ÷ (ganhas + perdidas); as abertas ficam fora. ${PEM_ALT} Clique no nome para filtrar o painel inteiro por aquela empresa (o filtro aparece no topo, ✕ para tirar); clique num número para ver as propostas.`,'prop-emp')
     +propEmpresaTabela(props,'p-emp');
 }
 function propEmpresaExcel(id){ id=id||'p-emp'; const L=propEmpresaDados(PEMP[id]||propostasRecorte(),PEM[id].ord), wb=XLSX.utils.book_new(), r2=v=>Math.round(v*100)/100, pc=v=>v==null?null:Math.round(v*1000)/10;
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Empresa','Propostas','Valor proposto','Ganhas','Valor ganho','Perdidas','Valor perdido','Em aberto','Valor em aberto','Taxa de ganho qtd (%)','Taxa de ganho R$ (%)'],
-    ...L.map(x=>[x.k,x.n,r2(x.t),x.g.length,r2(x.vg),x.pe.length,r2(x.vp),x.ab.length,r2(x.va),pc(x.wr),pc(x.wrR)])]),'Por empresa');
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Empresa','Proposta','Data','Situação','Vendedor','Divisão','Valor'],
-    ...L.flatMap(x=>x.v.map(p=>[x.k,p.cod,p.dt?isoD(p.dt):'',p.ganho?'Ganha':p.perdido?'Perdida':p.aberto?'Em aberto':p.fase,p.resp||'',p.div||'',r2(p.val||0)]))]),'Propostas');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Empresa','Propostas','Valor proposto','Ganhas','Valor ganho','Perdidas','Valor perdido','Em aberto','Valor em aberto','Sem desfecho (Omie)','Valor sem desfecho','Taxa de ganho qtd (%)','Taxa de ganho R$ (%)'],
+    ...L.map(x=>[x.k,x.n,r2(x.t),x.g.length,r2(x.vg),x.pe.length,r2(x.vp),x.ab.length,r2(x.va),x.sd.length,r2(x.vs),pc(x.wr),pc(x.wrR)])]),'Por empresa');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Empresa','Proposta','Origem','Data','Situação','Vendedor','Divisão','Valor'],
+    ...L.flatMap(x=>x.v.map(p=>[x.k,p.cod,p.fonte==='Omie'?'CRM do Omie':'Ploomes',p.dt?isoD(p.dt):'',p.ganho?'Ganha':p.perdido?'Perdida':p.aberto?'Em aberto':p.fase,p.resp||'',p.div||'',r2(p.val||0)]))]),'Propostas');
   XLSX.writeFile(wb,`LS-Fire-Propostas-por-empresa-${isoD(hoje())}.xlsx`); }
 
 /* ================= 3. NEGÓCIOS EM ABERTO ================= */
