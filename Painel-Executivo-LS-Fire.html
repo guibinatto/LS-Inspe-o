@@ -3059,7 +3059,7 @@ const DIMS=[
  {id:'obra',rot:'Status da obra',v:{neg:x=>x.statusObra}},
  {id:'origem',rot:'Origem',v:{neg:x=>x.origem,venda:x=>x.origem}},
  {id:'seg',rot:'Segmento',v:{neg:x=>x.segmento}},
- {id:'orc',rot:'Analista de aplicação',v:{neg:x=>analista(x.orc),ped:x=>analista(x.orc||x.orcNome),venda:x=>analistaVenda(x)}},
+ {id:'orc',rot:'Analista comercial',v:{neg:x=>analista(x.orc),ped:x=>analista(x.orc||x.orcNome),venda:x=>analistaVenda(x)}},
  {id:'etapaPed',rot:'Etapa produção',v:{ped:x=>x.etapa}},
  {id:'fonte',rot:'Fonte da venda',v:{venda:x=>x.fonte}}];
 /* A venda consolidada é derivada: `reg` guarda o registro de origem (negócio do
@@ -5679,7 +5679,7 @@ function secCotAnalistas(){
       fila:fila.length,filaT:somar(fila,n=>n.vNum||0),meta:meta?num(meta.propMes):null,itens:a.concat(b)};}).sort((a,b)=>b.n-a.n);
   /* meses do recorte, para comparar a produção com a meta mensal */
   const nMeses=EST.ano?Math.max(1,fr*12):null;
-  h+=sec('Analistas de aplicação — cotações','Quem cotou quanto (CRM + histórico), quem está com fila, e a meta de propostas por mês. Propostas, negócios e vendas de cada analista estão na tela Analistas.','eng-cot');
+  h+=sec('Analistas comerciais — cotações','Quem cotou quanto (CRM + histórico), quem está com fila, e a meta de propostas por mês. Propostas, negócios e vendas de cada analista estão na tela Analistas.','eng-cot');
   h+=card('','',tab([{t:'Analista',f:1},{t:'Cotações',n:1},{t:'Valor cotado',n:1},{t:'Ticket',n:1},{t:'Média/mês',n:1},{t:'Meta/mês',n:1},{t:'Na fila agora',n:1},{t:'R$ na fila',n:1}],
     ol.map(x=>{const mm=nMeses?x.n/nMeses:null;return [esc(x.k),fmtN(x.n),fmtBRL(x.t),fmtBRL(x.n?x.t/x.n:0),
       mm==null?'—':(x.meta?`<b style="color:var(--${corRitmo(mm/x.meta)})">${fmtD(mm,1)}</b>`:fmtD(mm,1)),x.meta?fmtN(x.meta):'—',
@@ -5888,7 +5888,7 @@ function painelOrc(){
 let ORC_FILA=[];
 function analistasCorpo(){
   const props=propostasRecorte(), ab=F.ab, V=F.vendas;
-  const defs=card('Critério de atribuição','<b>Analista de aplicação</b> = responsável técnico pela cotação (campo "orçamentista" do negócio ou da proposta no Ploomes; no histórico, o do OMIE). Pedidos e vendas aparecem ao lado do analista porque o negócio que ele cotou virou pedido — <b>isso mede o resultado das cotações, não atribui a venda ao analista</b>: a venda é do vendedor responsável. Sem analista identificado = "(sem analista)", não é distribuído.','','defs');
+  const defs=card('Critério de atribuição','<b>Analista comercial</b> = responsável técnico pela cotação (campo "orçamentista" do negócio ou da proposta no Ploomes; no histórico, o do OMIE). Pedidos e vendas aparecem ao lado do analista porque o negócio que ele cotou virou pedido — <b>isso mede o resultado das cotações, não atribui a venda ao analista</b>: a venda é do vendedor responsável. Sem analista identificado = "(sem analista)", não é distribuído.','','defs');
   /* média mensal só sobre os meses em que o CRM tem proposta: a base de propostas
      começa em jul/2026, dividir pelos 9 meses do ano derrubava a média para um terço */
   const mesesP=[...new Set(props.map(p=>p.dt&&mesKey(p.dt)).filter(Boolean))].sort();
@@ -9582,7 +9582,7 @@ VISTA.cargaeng=function(){
     regLista('ce-f'+i,`Fila de cotação de ${x.a}`,x.fila.map(o=>[lnkNeg(o.n,`<b>${esc(o.n.cli)}</b>`),esc(nomeCurto(o.n.resp)),esc(o.n.div||'—'),fmtN(o.dias)+' dias',fmtBRL(o.n.vNum||0)]),['Cliente','Vendedor','Div.','Na fila','Valor']);
     regLista('ce-e'+i,`Propostas entregues por ${x.a} nos últimos 30 dias`,x.mine.filter(y=>(R-y.dt)/864e5<=30).sort((a,b)=>b.dt-a.dt).map(y=>[esc(y.cli),esc(String(y.cod)),y.rev>1?'revisão '+y.rev:'nova',fmtData(y.dt),fmtBRL(y.v)]),['Cliente','Proposta','Tipo','Data','Valor']);
     regLista('ce-c'+i,`Negócios em acompanhamento de ${x.a}`,x.cart.slice().sort((a,b)=>(b.vNum||0)-(a.vNum||0)).map(n=>linhaNeg(n)),COLS_NEG); });
-  let h=css+`<div class="ctx-bar" data-sid="ce-ctx"><span>Posição de <b>${fmtData(R)}</b> (não depende do período do topo)</span><span>Divisão: <b>${esc(EST.div||'SEQ + SPV')}</b></span><span>Prazo da cotação: <b>${sla} dias</b> (Dados → Critérios)</span>
+  let h=css+`<div class="ctx-bar" data-sid="ce-ctx"><span>Posição de <b>${fmtData(R)}</b> (não depende do período do topo)</span><span>Divisão: <b>${esc(EST.div||'SEQ + SPV')}</b></span><span>Prazo da cotação: <b>${sla} dias</b> (Dados → Critérios)</span><button class="btn sec so-tela" style="margin-left:auto" onclick="abrirModal('m-cfg')">◎ Metas dos analistas</button>
     <span class="seg so-tela" style="margin-left:auto">${[['analista','Por analista'],['fila','Fila única']].map(([k,t])=>`<button class="${CE.vista===k?'on':''}" onclick="ceSet('vista','${k}')">${t}</button>`).join('')}</span></div>`;
   if(!L.length)return h+card('','','<p class="pl-vazio">Nenhum analista com fila, entregas ou negócios em acompanhamento.</p>');
   if(semFila.length)h+=`<div class="nota"><b>${fmtN(semFila.length)} negócio(s) na fila sem analista definido</b> no Ploomes: ${semFila.slice(0,5).map(n=>esc(n.cli)).join(', ')}.</div>`;
@@ -9597,7 +9597,7 @@ VISTA.cargaeng=function(){
       <div class="ce-who"><b class="n">${esc(nomeCurto(x.a))}</b> <span class="ce-st ${x.sit[0]}">${x.sit[1]}</span>
         <div class="ce-k"><div><strong style="color:${x.atr?'var(--err)':'inherit'}">${fmtN(x.fila.length)}</strong><span>na fila${x.atr?` (${x.atr} atrasada${x.atr>1?'s':''})`:''}</span></div>
         <div><strong>${fmtN(x.e7)}</strong><span>entregues nos últimos 7 dias</span></div>
-        <div><strong>${fmtN(x.e30)}${x.meta?`<small style="font-size:12px;color:var(--txt3)">/${x.meta}</small>`:''}</strong><span>em 30 dias${x.meta?' (meta)':''} · ${fmtN(x.r30)} revisões</span></div>
+        <div><strong>${fmtN(x.e30)}${x.meta?`<small style="font-size:12px;color:var(--txt3)">/${x.meta}</small>`:''}</strong><span>em 30 dias${x.meta?' (meta)':` · <a class="so-tela" style="cursor:pointer;color:var(--lar)" onclick="abrirModal('m-cfg')">sem meta</a>`} · ${fmtN(x.r30)} revisões</span></div>
         <div><strong>${fmtN(x.cart.length)}</strong><span>em acompanhamento (${fmtCompacto(x.cartV)})</span></div></div></div>
       <div class="ce-bl"><h5>Fila de cotação${x.atr?` <em>· ${x.atr} atrasada(s)</em>`:''}</h5>${x.fila.length?x.fila.slice(0,4).map(o=>`<div class="ce-cd ${corD(o.dias)}"><div class="l1">${lnkNeg(o.n,`<b>${esc(String(o.n.cli).slice(0,30))}</b>`)}<span>${fmtV(o.n.vNum)}</span></div><div class="l2">${fmtN(o.dias)} dias na fila · vendedor ${esc(nomeCurto(o.n.resp))} · ${esc(o.n.div||'')}</div></div>`).join('')+(x.fila.length>4?`<div class="ce-vz"><a class="td-link" onclick="abrirLista('ce-f${i}')">+ ${x.fila.length-4} na fila</a></div>`:''):'<div class="ce-vz">fila vazia</div>'}</div>
       <div class="ce-bl"><h5>Entregas por semana (últimas 8 semanas)${ms?` <span style="text-transform:none;font-weight:400">· tracejado = meta ${fmtD(ms,0)}/semana</span>`:''}</h5><div class="ce-ch" role="img" aria-label="Propostas entregues por semana por ${esc(x.a)}">${ms?`<div class="m" style="bottom:${100*ms/mx}%"></div>`:''}${x.porSem.map(s=>`<div class="c${s.parc?' p':''}" title="semana ${s.s.slice(1)} (a partir de ${s.ini}): ${s.novas} novas, ${s.revs} revisões${s.parc?' (em andamento)':''}"><i style="height:${100*s.novas/mx}%;background:var(--lar)"></i><i style="height:${100*s.revs/mx}%;background:var(--txt2)"></i><b style="bottom:${100*(s.novas+s.revs)/mx}%">${s.novas+s.revs||''}</b><small>${s.s}</small></div>`).join('')}</div></div>
@@ -11975,7 +11975,7 @@ function montarCfg(ano,manter){
      <button class="btn sec cfg-mais" onclick="cfgAddLinha('v')">+ vendedor</button>
      <div class="nota">Soma por vendedor: <b>${fmtBRL(sS+sP)}</b> (SEQ ${fmtBRL(sS)} · SPV ${fmtBRL(sP)})${
        (sS!==num(A.seq)||sP!==num(A.spv))&&m.length?' — <b style="color:var(--ale)">diferente da meta institucional</b>':''}</div>
-     <div class="sec"><h3>Meta dos analistas de aplicação em ${CFG_ANO}</h3><p>Propostas por mês que cada analista deve produzir.</p></div>
+     <div class="sec"><h3>Meta dos analistas comerciais em ${CFG_ANO}</h3><p>Propostas por mês que cada analista deve produzir (novas + revisões). Usada na tela Carga do comercial e em Analistas comerciais. Escreva o nome como está no Ploomes.</p></div>
      <div class="tw linhas-cfg"><table><thead><tr><th>Analista</th><th class="n">Propostas/mês</th><th></th></tr></thead><tbody>${
        mo.map((x,i)=>lin('o',[`<input value="${esc(x.orc||'')}" data-c="orc" aria-label="Analista">`,`<input type="number" value="${num(x.propMes)||0}" data-c="propMes" style="text-align:right" aria-label="Propostas por mês">`],i)).join('')}</tbody></table></div>
      <button class="btn sec cfg-mais" onclick="cfgAddLinha('o')">+ analista</button>`;
