@@ -1844,6 +1844,10 @@ function construir(){
   M={negocios:[],propostas:[],propCab:[],interacoes:[],empresas:[],historico:[],pedidos:[],omie:[],vendasOmie:[],contratos:[],os:[],carteira:[],notas:[],motoresCat:[],omieProdutos:[],omieFiscal:[],omieAnexos:[],omieParcelas:[]};
   for(const base in M){ const b=BRUTO[base]; if(b&&b.cols&&b.rows) M[base]=objetos(b.cols,b.rows,base); }
   ETAPAS={};
+  /* VENDA FEITA no Ploomes = "Venda Ganha" = Sim + Data conversão pedido + uma
+     venda (ordem) criada e vinculada ao negócio. Sem a base Vendas carregada, a
+     última condição não tem como ser conferida e fica de fora. */
+  const NEG_COM_VENDA=new Set((M.vendasOmie||[]).map(v=>v.negId).filter(x=>x!=null&&String(x).trim()!=='').map(x=>String(x).trim().replace(/\.0+$/,'')));
   M.negocios.forEach(n=>{
     n.fonte='Ploomes'; n.vNum=num(n.valor)||0;
     n.dtCri=data(n.dataCriacao); n.dtAtu=data(n.atualizacao); n.dtFech=data(n.dtFechamento); n.dtPerdaInf=data(n.dtPerdaInf); n.dtPrev=data(n.previsao);
@@ -1859,7 +1863,13 @@ function construir(){
     /* o campo Venda Ganha sai como sim/true/verdadeiro/x/1 conforme o idioma e o
        formato do export — aceitar só 'true|sim|1' já perdeu venda marcada à mão */
     const vg=norm(n.vendaGanha);
-    n.ganho=gTxt||['true','sim','s','verdadeiro','yes','y','x','1','ok','ganho','ganha'].includes(vg);
+    n.vgSim=['true','sim','s','verdadeiro','yes','y','x','1','ok','ganho','ganha'].includes(vg);
+    n.vendaVinc=NEG_COM_VENDA.size?(n.id!=null&&NEG_COM_VENDA.has(String(n.id).trim().replace(/\.0+$/,''))):null;
+    n.vendaFeita=n.vgSim&&!!n.dtConv&&n.vendaVinc!==false;
+    /* o marcador "6. Fechado - Ganho" é o fechamento comercial; só o campo Venda
+       Ganha, sem conversão e sem venda vinculada, era marcação por engano (EMS em
+       cotação, Cargill em negociação) e não conta mais como ganho */
+    n.ganho=gTxt||n.vendaFeita;
     n.perdido=!n.ganho&&(pTxt||!!(n.motivoPerda&&String(n.motivoPerda).trim()));
     n.aberto=!n.ganho&&!n.perdido;
     n.sit=n.ganho?'Ganho':n.perdido?'Perdido':'Aberto';
@@ -2520,9 +2530,9 @@ function vendasConsolidadas(negFiltrados,histFiltrado,pedFiltrados,vndFiltradas)
         const id=n.id!=null?String(n.id).trim():'';
         if(id&&idsHist.has(id)&&!matchHist.some(o=>plId(o)===id&&dec.ambos.has(dupChave(o,n))))
           return false;
-        /* depois do corte, "venda ganha" sem Data conversão pedido é negócio ganho
-           que ainda NÃO virou pedido — não entra no total de vendas */
-        return n.dtVenda>=corte ? !!n.dtConv : !jaNoHist(n); });
+        /* depois do corte, só entra a VENDA FEITA: Venda Ganha = Sim, Data conversão
+           pedido e venda (ordem) vinculada ao negócio no Ploomes */
+        return n.dtVenda>=corte ? n.vendaFeita : !jaNoHist(n); });
   const doHist=SOLO ? matchHist
     : matchHist.filter(o=>!foraOmieInt.has(dupOmieChave(o))
         &&!jaNoPed(o.nCli,o.vNum,o.dtVenda,o)
@@ -9964,7 +9974,8 @@ const VER_REGRAS=[
   {k:'n-condpag',cad:'Negócios',area:'Processo',t:'Condição de pagamento da proposta em branco',p:'A condição vai para o pedido e para o faturamento.',f:r=>!verVazio(r.x.codProposta)&&verVazio(r.x.condPagamento),c:'Preencher a condição de pagamento na proposta'},
   {k:'n-codprop',cad:'Negócios',area:'Processo',t:'Negócio com proposta, sem código da proposta',p:'Sem o código, o negócio não se liga à proposta nem ao pedido.',f:r=>/propost|negocia|fecha|ganh/i.test(String(r.x.est||'')+(r.x.ganho?' ganh':''))&&verVazio(r.x.codProposta),c:'Informar o código da proposta (PTC) no negócio'},
   {k:'n-divped',cad:'Negócios',area:'Processo',t:'Divisão do negócio ganho diferente da do pedido no Controle',p:'O painel usa a divisão do pedido oficial (Controle de Pedidos); no Ploomes o negócio está em outra divisão e distorce conversão, propostas e estudos por divisão.',f:r=>r.x.ganho&&!!r.x.divPloomes,c:r=>`Corrigir no Ploomes a divisão do negócio ${r.x.id}: ${r.x.divPloomes} → ${r.x.div} (pedido${(DIV_CONFLITO.find(d=>d.n===r.x)||{ped:[]}).ped.length>1?'s':''} ${(DIV_CONFLITO.find(d=>d.n===r.x)||{ped:[]}).ped.map(p=>p.ov||p.ptc).join(', ')} no Controle)`},
-  {k:'n-ganhoetapa',cad:'Negócios',area:'Comercial',t:'Venda Ganha = Sim, mas o negócio ainda está em cotação ou negociação',p:'O painel conta como venda (e lança no total de pedidos) todo negócio com "Venda Ganha" = Sim e Data conversão pedido. Se o marcador ainda é de proposta, negociação ou standby, o campo provavelmente foi marcado por engano — e a integração com o Omie pode gerar pedido.',f:r=>r.x.ganho&&!(r.x.mkts||[]).some(t=>/ganho|^\s*6/i.test(t)),c:'Se não fechou: voltar "Venda Ganha" para Não e apagar a "Data conversão pedido". Se fechou: mover o marcador para "6. Fechado - Ganho"'},
+  {k:'n-ganhoetapa',cad:'Negócios',area:'Comercial',t:'Venda Ganha = Sim, mas o negócio ainda está em cotação ou negociação',p:'Venda só conta com "Venda Ganha" = Sim, Data conversão pedido e venda (ordem) vinculada ao negócio. Com o marcador ainda de proposta, negociação ou standby, o campo provavelmente foi marcado por engano — e a integração com o Omie pode gerar pedido.',f:r=>r.x.vgSim&&!(r.x.mkts||[]).some(t=>/ganho|^\s*6/i.test(t)),c:'Se não fechou: voltar "Venda Ganha" para Não e apagar a "Data conversão pedido". Se fechou: mover o marcador para "6. Fechado - Ganho" e vincular a venda'},
+  {k:'n-semvenda',cad:'Negócios',area:'Comercial',t:'Venda Ganha = Sim sem Data conversão ou sem venda vinculada — não conta como venda',p:'O painel só lança no total de pedidos o negócio com "Venda Ganha" = Sim, Data conversão pedido e uma venda (ordem) criada e vinculada a ele no Ploomes. Falta pelo menos uma das três.',f:r=>r.x.vgSim&&!r.x.vendaFeita&&(r.x.mkts||[]).some(t=>/ganho|^\s*6/i.test(t)),c:'Preencher a Data conversão pedido e criar/vincular a venda ao negócio — ou, se não fechou, voltar Venda Ganha para Não'},
   {k:'n-pedido',cad:'Negócios',area:'Processo',t:'Venda ganha sem número do pedido',p:'O pedido do cliente é exigido na NF e liga o CRM ao ERP.',f:r=>r.x.ganho&&verVazio(r.x.pedido),c:'Preencher "Número do pedido" no negócio ganho'},
   {k:'n-anexo',cad:'Negócios',area:'Processo',t:'Venda ganha sem documento anexado no Ploomes',p:'Pedido de compra ou proposta assinada anexados ao negócio fecham o ciclo comercial e evitam retrabalho no faturamento.',
     f:r=>r.x.ganho&&(BRUTO.negocios&&(BRUTO.negocios.cols||[]).some(c=>norm(c)==='anexos do negocio'))&&verVazio(r.x.anexos),c:'Anexar ao negócio no Ploomes o pedido de compra ou a proposta assinada'},

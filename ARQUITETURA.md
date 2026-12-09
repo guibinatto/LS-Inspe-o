@@ -462,3 +462,9 @@ A pedido do diretor comercial: "Em negociação" passou de 20% para 50% e "Obra 
 - `cicloFech()` junta os ganhos do ano de `cicloVenda()` (Ploomes + histórico OMIE): média, mediana e quantidade; `rot` diz o ano ("em 2026") ou "no histórico todo".
 - Aparece na capa da apresentação de rolagem (4º número), no capítulo Propostas (média, até ganhar no Ploomes e no OMIE, até perder no OMIE) e na capa dos relatórios (`rel-capa-kpis`: pedidos, pipeline e ciclo).
 - O detalhe continua na tela Propostas e conversão, seção "Ciclo de venda".
+
+## Venda feita no Ploomes (09/12/26)
+- Negócio do Ploomes só é **venda** (`n.vendaFeita`) com as três condições: "Venda Ganha" = Sim (`n.vgSim`), Data conversão pedido (`n.dtConv`) e uma venda (Order) criada e vinculada ao negócio (`n.vendaVinc`: `Id do Negócio` da base Vendas = `id` do negócio). Sem a base Vendas carregada, a terceira condição não é conferida.
+- `n.ganho = marcador "6. Fechado - Ganho" || n.vendaFeita`. O campo Venda Ganha sozinho não faz mais ganho (EMS em cotação, Cargill em negociação).
+- Depois do corte, `vendasConsolidadas` só leva ao total o negócio do CRM com `n.vendaFeita` (antes bastava `n.dtConv`).
+- Verificações → Negócios: `n-ganhoetapa` (Venda Ganha = Sim com marcador de cotação/negociação/standby) e `n-semvenda` (marcado como ganho, mas falta Data conversão ou venda vinculada).
