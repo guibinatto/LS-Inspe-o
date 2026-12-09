@@ -3781,6 +3781,27 @@ function roscaDiv(pre,tit,sub,itens,val,rotQ,o){ o=o||{};
   if(o.contaN)gs.forEach(g=>{g.n=o.contaN(g.itens);});
   return parRosca(pre,tit,sub,gs,Object.assign({rotQ},o.totQ!=null?{totQ:o.totQ}:{}));
 }
+/* peso de SEQ × SPV mês a mês: barra 100% por mês (valor | pedidos) + tabela;
+   cada mês mostra quanto do vendido daquele mês veio de cada divisão */
+function pesoDivMes(pre,itens){
+  const ms=meses(itens,v=>v.dt); if(ms.length<2)return '';
+  const L=ms.map(m=>{const tot=somar(m.itens,v=>v.valor), n=m.itens.length;
+    const por={}; DIVS.forEach(d=>{const a=m.itens.filter(x=>divDe(x)===d);por[d]={t:somar(a,v=>v.valor),n:a.length,itens:a};});
+    return {k:m.k,parcial:m.parcial,tot,n,por};});
+  const cfg=campo=>({type:'bar',data:{labels:L.map(l=>l.k),datasets:DIVS.map(d=>({label:d==='SEQ'?'SEQ — equipamentos':'SPV — peças e serviços',fmt:'pct',
+      data:L.map(l=>{const t=campo==='t'?l.tot:l.n;return t?l.por[d][campo]/t:0;}),itens:L.map(l=>l.por[d].itens),
+      backgroundColor:L.map(l=>l.parcial?parcialCor(CORDIV[d]()):CORDIV[d]()),borderRadius:2,maxBarThickness:44,stack:'d',semTotPilha:true}))},
+    options:{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,min:0,max:1,grid:{color:COR().linha},ticks:{callback:v=>fmtPct(v,0)}}},
+      plugins:{legend:{display:true,labels:{boxWidth:10,boxHeight:10,usePointStyle:true,pointStyle:'rect'}}}}});
+  agendar(pre+'-v',cfg('t')); agendar(pre+'-q',cfg('n'));
+  const pc=(x,t)=>t?fmtPct(x/t,0):'—', parc=L.some(l=>l.parcial);
+  const tT=somar(L,l=>l.tot), tN=somar(L,l=>l.n), tS=somar(L,l=>l.por.SEQ.t), nS=somar(L,l=>l.por.SEQ.n);
+  return `<div class="sec" data-sid="q:${pre}"><h3>Peso de SEQ × SPV mês a mês</h3><p>Em cada mês, quanto do vendido veio de cada divisão (as barras somam 100%), em R$ e em pedidos. Mesmo recorte das roscas acima, pela data do pedido.${parc?` <span class="parc">* ${MES_ATUAL_ROT} é o mês em curso: barra listrada, ainda somando.</span>`:''}</p></div>
+   <div class="dupla">${card('Em valor','participação no R$ vendido do mês',graf(pre+'-v'))}${card('Em quantidade','participação nos pedidos do mês',graf(pre+'-q'))}</div>
+   ${card('Histórico mês a mês','R$ e pedidos de cada divisão no mês, e o peso de cada uma',tab([{t:'Mês',f:1},{t:'SEQ R$',n:1},{t:'SPV R$',n:1},{t:'Total R$',n:1},{t:'% SEQ (R$)',n:1},{t:'% SPV (R$)',n:1},{t:'Pedidos SEQ',n:1},{t:'Pedidos SPV',n:1},{t:'% SEQ (pedidos)',n:1},{t:'% SPV (pedidos)',n:1}],
+     L.map(l=>[l.k,fmtBRL(l.por.SEQ.t),fmtBRL(l.por.SPV.t),fmtBRL(l.tot),pc(l.por.SEQ.t,l.tot),pc(l.por.SPV.t,l.tot),fmtN(l.por.SEQ.n),fmtN(l.por.SPV.n),pc(l.por.SEQ.n,l.n),pc(l.por.SPV.n,l.n)])
+     .concat([['<b>Total</b>',`<b>${fmtBRL(tS)}</b>`,`<b>${fmtBRL(somar(L,l=>l.por.SPV.t))}</b>`,`<b>${fmtBRL(tT)}</b>`,`<b>${pc(tS,tT)}</b>`,`<b>${pc(somar(L,l=>l.por.SPV.t),tT)}</b>`,`<b>${fmtN(nS)}</b>`,`<b>${fmtN(somar(L,l=>l.por.SPV.n))}</b>`,`<b>${pc(nS,tN)}</b>`,`<b>${pc(somar(L,l=>l.por.SPV.n),tN)}</b>`]])))}`;
+}
 /* ---------- infográficos em HTML ---------- */
 /* legenda do termômetro: cada termo com o que significa */
 function legTermo(fr,cls){ const f=fmtPct(fr,0), ab=fr>0&&fr<1;
@@ -5708,6 +5729,7 @@ VISTA.desempenho=function(){
       fmtN(x.negN),fmtBRL(x.negT),fmtN(x.cliAb),`${fmtN(x.cliCart)}<br><small>${fmtN(x.cliCartAt)} ativas</small>`,fmtN(x.propN),fmtBRL(x.propT),x.wr==null?'—':fmtPct(x.wr,0)])));
   const ct=cartoesVend(linhas,fr);
   h+=roscaDiv('e-div','Vendido pelo time: SEQ × SPV','O vendido do recorte por divisão, em R$ e em pedidos.',F.vendas,v=>v.valor,'pedidos');
+  h+=pesoDivMes('e-divmes',F.vendas);
   if(ct)h+=sec('Cartões dos vendedores','Um cartão por vendedor: o anel é quanto da meta anual já foi vendido; a cor é a projeção do ano.','des-cartoes')+ct;
   const pv=linhas.filter(x=>x.vendN).map(x=>Object.assign({k:nomeCurto(x.k)},resumo(x.itensV,v=>v.valor)));
   if(pv.length){ h+=sec('Participação no vendido','Cada quadrado vale o mesmo valor; laranja é SEQ, azul é SPV. Quem tem a fila mais longa vendeu mais.');
@@ -11808,7 +11830,7 @@ const pluginRot={id:'rot',afterDatasetsDraw(ch,_a,op){
   /* total de cada pilha, na ponta da barra */
   const pilhas={};
   ch.data.datasets.forEach((ds,di)=>{ const meta=ch.getDatasetMeta(di);
-    if(meta.hidden||ds.semRot||!ds.stack||tipo!=='bar')return;
+    if(meta.hidden||ds.semRot||ds.semTotPilha||!ds.stack||tipo!=='bar')return;   /* semTotPilha: barra 100%, o total não informa */
     (pilhas[ds.stack]=pilhas[ds.stack]||[]).push([ds,meta]); });
   Object.values(pilhas).forEach(lista=>{
     const fmt=fmtDs(lista[0][0]);
