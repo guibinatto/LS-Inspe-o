@@ -12179,8 +12179,9 @@ function comCriarSenha(recriar){
       const pub=_b64(await crypto.subtle.exportKey('spki',par.publicKey)), pk=await crypto.subtle.exportKey('pkcs8',par.privateKey);
       CFG.comissao=Object.assign({},CFG.comissao||{},{chave:Object.assign({pub,criadaEm:new Date().toISOString()},await comEmbrulhar(pk,a))});
       if(recriar)delete CFG.comissaoCifra;
-      COM.dados=null; render(); await nuvemGravar(false);
-      aviso('Senha criada e salva. Os valores entram na próxima atualização do painel.',8000);
+      COM.dados=null; render();
+      if(await nuvemGravar(false)) aviso('Senha criada e salva. Os valores entram na próxima atualização do painel.',8000);
+      else { delete CFG.comissao.chave; render(); aviso('A senha NÃO foi gravada (o painel não conseguiu salvar no Claude). Abra o painel no navegador, em claude.ai, e crie de novo.',12000); }
     }catch(e){ console.error(e); aviso('Não consegui criar a senha: '+(e&&e.message||'erro')); } })();
   },recriar?'Recriar':'Criar senha'); }
 /* trocar a senha: a chave continua a mesma, só muda o cadeado dela — os dados seguem abrindo */
@@ -12190,7 +12191,7 @@ function comTrocarSenha(){
     const a=String(fd.s1||''); const f=comSenhaFraca(a); if(f){ aviso(f); return false; } if(a!==String(fd.s2||'')){ aviso('As duas senhas novas não conferem.'); return false; }
     (async()=>{ try{ const pk=await comPrivada(String(fd.s0||''));
       CFG.comissao.chave=Object.assign({},CFG.comissao.chave,await comEmbrulhar(pk,a),{trocadaEm:new Date().toISOString()});
-      await nuvemGravar(false); aviso('Senha trocada.',6000);
+      if(await nuvemGravar(false)) aviso('Senha trocada.',6000); else aviso('A troca NÃO foi gravada. Abra o painel no navegador, em claude.ai, e tente de novo.',12000);
     }catch(e){ aviso(e&&e.message==='senha'?'Senha atual incorreta.':'Não consegui trocar: '+(e&&e.message||'erro')); } })();
   },'Trocar'); }
 async function comAbrir(ev){ if(ev)ev.preventDefault(); if(COM.abrindo)return;
@@ -12522,10 +12523,10 @@ function nuvemVigiar(){ if(!NUVEM.ok||NUVEM.salvando||NUVEM.base==null)return;
   /* grava sozinho só se alguém mexeu na página, nada mudou há 2 minutos e ninguém está usando agora */
   if(s!==NUVEM.base&&NUVEM.usou&&!document.hidden&&Date.now()-NUVEM.ultMud>=120000&&Date.now()-NUVEM.ultUso>=30000)nuvemGravar(true); }
 async function nuvemGravar(auto){
-  if(!NUVEM.A||NUVEM.salvando)return; NUVEM.salvando=true; nuvemEstado();
+  if(!NUVEM.A||NUVEM.salvando)return false; NUVEM.salvando=true; nuvemEstado(); let ok=false;
   try{ aviso(auto?'Salvando sozinho no Claude as alterações desta página…':'Gravando no Claude…');
     await NUVEM.A.publish(CAB_ART+await corpoComDados(BRUTO));
-    NUVEM.base=NUVEM.atual=nuvemSig(); aviso('Salvo no Claude. A página vai recarregar com os dados gravados.');
+    NUVEM.base=NUVEM.atual=nuvemSig(); ok=true; aviso('Salvo no Claude. A página vai recarregar com os dados gravados.');
   }catch(e){ const c=(e&&e.code)||'';
     if(c==='conflict') aviso('Havia uma versão mais nova deste link (a atualização automática, por exemplo); a página vai recarregar com ela. Se você tinha importado planilhas, importe de novo.');
     else if(['not_writer','not_granted','not_declared','consent_required','capability_disabled','capability_removed'].includes(c)){
@@ -12534,7 +12535,7 @@ async function nuvemGravar(auto){
     else if(c==='too_large') aviso('Ficou grande demais para gravar no Claude. Use ↓ Salvar.');
     else if(c==='rate_limited'){ aviso('Muitas gravações seguidas. Tento de novo em instantes.'); NUVEM.ultMud=Date.now(); }
     else { console.error(e); aviso('Não consegui salvar no Claude ('+(c||(e&&e.message)||'erro')+'). Tento de novo em 2 minutos.'); NUVEM.ultMud=Date.now(); } }
-  finally{ NUVEM.salvando=false; nuvemEstado(); } }
+  finally{ NUVEM.salvando=false; nuvemEstado(); } return ok; }
 async function salvarNoClaude(bt){
   if(!NUVEM.A){ try{ NUVEM.A=window.claude&&typeof window.claude.use==='function'?await window.claude.use('artifact'):null; }catch(e){} }
   if(!NUVEM.A){ aviso('Salvar no Claude não está disponível aqui. Use ↓ Salvar para ter o arquivo.'); return; }
