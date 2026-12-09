@@ -884,6 +884,8 @@ html:not([data-t="claro"]) span.tag[style*="22;color"],html:not([data-t="claro"]
 .rel-barra button:first-of-type{background:var(--lar);border-color:var(--lar-txt);font-weight:700}.rel-barra button:disabled{opacity:.7;cursor:progress}
 .rel-folhas{padding:16px 0 40px;transform-origin:top center}
 .rel-gerando{padding:80px;text-align:center;color:#595959;font-size:15px}
+.com-barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 14px}.com-barra label{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--txt2)}
+.com-cad{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:6px 0}.com-cad label{display:flex;gap:8px;align-items:center}.com-erro{color:var(--err);font-weight:700}
 .rel-pag{width:1123px;height:794px;margin:0 auto 18px;background:#fff;box-shadow:0 2px 14px rgba(0,0,0,.15);position:relative;overflow:visible;
   padding:24px 34px 18px;display:flex;flex-direction:column;color:#404040;box-sizing:border-box}
 .rel-cab{height:46px;flex:0 0 46px;display:flex;align-items:center;gap:12px;border-bottom:2px solid var(--lar);margin-bottom:0}
@@ -1472,6 +1474,7 @@ const VEND={'fabio elias dalagnolo':'Fábio Dalagnolo','fabio dalagnolo':'Fábio
  'lucas jacobsen':'Lucas Jacobsen','lucas de freitas jacobsen':'Lucas Jacobsen',
  'conceicao reis':'Conceição Reis','maria conceicao':'Conceição Reis','cissa':'Conceição Reis',
  'karl william hinsching':'Karl Hinsching','robson mafra':'Robson Mafra',
+ 'lucas marcius boschilia e santos':'Lucas Marcius','lucas marcius boschilia':'Lucas Marcius','anderson andy':'Anderson Alencar',
  'leomar boing junior':'Leomar Boing','leomar boing':'Leomar Boing',
  'bruno':'Bruno Viebranz','bruno viebranz':'Bruno Viebranz','adriana felipe bonanome':'Adriana Bonanome'};
 let _vendFallback=null;
@@ -3120,6 +3123,7 @@ const TELAS=[
  {id:'produtos',bloco:'Análise',ic:'⬢',nome:'Produtos e mix',tit:'Produtos e mix',sub:'Famílias e itens mais vendidos, curva ABC, motobombas e cotado × ganho',fase:''},
  {id:'verificacoes',bloco:'Análise',ic:'✓',nome:'Verificações',tit:'Verificações de cadastro',sub:'O que falta ou está errado no Ploomes, no Omie e no Controle: vendedor, agente, impostos, NCM, descrição dos itens',fase:''},
  {id:'gestao',bloco:'Gestão',ic:'▦',nome:'Contratos e serviços recorrentes',tit:'Gestão de contratos e serviços recorrentes',sub:'ITM, manutenção preventiva e locação: ficha, equipamentos, visitas, anexos e indicadores',fase:''},
+ {id:'comissoes',bloco:'Gestão',ic:'$',nome:'Comissões',tit:'Comissões dos vendedores',sub:'Protegida por senha · comissão no recebimento, % por família · relatório geral e por vendedor para o financeiro',fase:''},
  {id:'baseinst',bloco:'Gestão',ic:'◈',nome:'Base instalada e oportunidades',tit:'Base instalada e oportunidades de contrato',sub:'Equipamentos que vendemos × contratos de inspeção e manutenção, cenários do ano e rotas de ação',fase:''},
  {id:'relatorios',bloco:'Apoio',ic:'▣',nome:'Relatórios prontos',tit:'Relatórios prontos',sub:'Diário, semanal, individual, analistas comerciais, mensal, trimestral e anual',fase:''},
  {id:'apresentacao',bloco:'Apoio',ic:'▶',nome:'Apresentação',tit:'Apresentação',sub:'A história do período em capítulos, para projetar ou enviar — com o período e os filtros do painel',fase:''},
@@ -11411,7 +11415,7 @@ const REL_PUB={
     desc:'Pedidos recebidos e meta, faturamento realizado, previsão de pedidos pela política de probabilidade e carteira a faturar pelo mês de entrega.',
     telas:{executiva:['kpi:executiva','exec-alertas','exec-meta','exec-div'],resultados:['kpi:resultados','res-mes'],pipeline:['kpi:pipeline','pipe-pol','pipe-mes','pipe-cob'],carteira:'*',contratos:['kpi:contratos','ctr-mes','ctr-ag']}},
   completo:{nome:'Completo',tit:'Relatório Comercial — Completo',lim:null,desc:'Todas as seções das abas marcadas, sem limite de linhas.',telas:null}};
-const TELAS_REL=()=>TELAS.filter(t=>!['busca','dados','relatorios','apresentacao','gestao'].includes(t.id));
+const TELAS_REL=()=>TELAS.filter(t=>!['busca','dados','relatorios','apresentacao','gestao','comissoes'].includes(t.id));   /* comissões: nunca em relatório */
 function relMarcarTelas(pub){
   const P=REL_PUB[pub], cx=document.getElementById('rel-telas');
   cx.innerHTML=TELAS_REL().map(t=>`<label><input type="checkbox" value="${t.id}" ${!P.telas||P.telas[t.id]?'checked':''}> ${t.nome}</label>`).join('')
@@ -12140,6 +12144,225 @@ const GLOS=[
  ['Rótulos','Liga e desliga os números em cima das barras, fatias e pontos.']];
 function montarGlossario(){ document.getElementById('glos-corpo').innerHTML=
   GLOS.map(([t,d])=>`<dt>${esc(t)}</dt><dd>${d}</dd>`).join(''); }
+
+/* =====================================================================
+   COMISSÕES — vendedores, no RECEBIMENTO, % por família (ferramentas/comissoes.js)
+   Os valores chegam CIFRADOS em CFG.comissaoCifra; só abrem com a senha do dono.
+   A senha nunca é gravada: ela abre a chave privada (CFG.comissao.chave.priv,
+   cifrada com PBKDF2 + AES-GCM), que abre a chave do pacote (RSA-OAEP), que
+   abre o pacote (AES-GCM). Aberto, fica só na memória desta aba ("Bloquear"
+   ou recarregar fecha). A aba nunca entra em relatórios, e-mail ou apresentação.
+   ===================================================================== */
+const COM={dados:null,mes:'',erro:'',abrindo:false};
+const _b64=u=>{ let s=''; const b=new Uint8Array(u); for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000)); return btoa(s); };
+const _deb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const COM_ITER=600000;
+async function comKdf(senha,salt,iter){ const cs=crypto.subtle;
+  const base=await cs.importKey('raw',new TextEncoder().encode(senha),'PBKDF2',false,['deriveKey']);
+  return cs.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']); }
+async function comEmbrulhar(pkcs8,senha){ const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
+  const k=await comKdf(senha,salt,COM_ITER), c=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,pkcs8);
+  return {priv:_b64(c),salt:_b64(salt),iv:_b64(iv),iter:COM_ITER}; }
+async function comPrivada(senha){ const K=(CFG.comissao||{}).chave;
+  const k=await comKdf(senha,_deb64(K.salt),K.iter||COM_ITER);
+  try{ return await crypto.subtle.decrypt({name:'AES-GCM',iv:_deb64(K.iv)},k,_deb64(K.priv)); }catch(e){ throw new Error('senha'); } }
+function comSenhaFraca(s){ return String(s||'').length<10?'Use pelo menos 10 caracteres (frase curta é melhor que palavra).':''; }
+/* criar senha (só quem edita o link): gera o par de chaves no navegador */
+function comCriarSenha(recriar){
+  if(!NUVEM.ok){ aviso('Só quem pode editar o painel cria a senha.'); return; }
+  formModal(recriar?'Recriar a senha das comissões':'Criar a senha das comissões',[
+    {k:'s1',rot:'Senha',tipo:'password',ajuda:'Mínimo 10 caracteres. Não fica gravada em lugar nenhum: se esquecer, é preciso recriar e esperar a próxima atualização.'},
+    {k:'s2',rot:'Repita a senha',tipo:'password'}].concat(recriar?[{k:'html',tipo:'html',rot:'Atenção',html:'<div class="nota">Os dados cifrados com a senha antiga deixam de abrir. Voltam na próxima atualização (botão ↻ ou a automática).</div>'}]:[]),fd=>{
+    const a=String(fd.s1||''), b=String(fd.s2||''); const f=comSenhaFraca(a); if(f){ aviso(f); return false; } if(a!==b){ aviso('As duas senhas não conferem.'); return false; }
+    (async()=>{ try{ aviso('Gerando as chaves…');
+      const par=await crypto.subtle.generateKey({name:'RSA-OAEP',modulusLength:3072,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['encrypt','decrypt']);
+      const pub=_b64(await crypto.subtle.exportKey('spki',par.publicKey)), pk=await crypto.subtle.exportKey('pkcs8',par.privateKey);
+      CFG.comissao=Object.assign({},CFG.comissao||{},{chave:Object.assign({pub,criadaEm:new Date().toISOString()},await comEmbrulhar(pk,a))});
+      if(recriar)delete CFG.comissaoCifra;
+      COM.dados=null; render(); await nuvemGravar(false);
+      aviso('Senha criada e salva. Os valores entram na próxima atualização do painel.',8000);
+    }catch(e){ console.error(e); aviso('Não consegui criar a senha: '+(e&&e.message||'erro')); } })();
+  },recriar?'Recriar':'Criar senha'); }
+/* trocar a senha: a chave continua a mesma, só muda o cadeado dela — os dados seguem abrindo */
+function comTrocarSenha(){
+  if(!NUVEM.ok){ aviso('Só quem pode editar o painel troca a senha.'); return; }
+  formModal('Trocar a senha das comissões',[{k:'s0',rot:'Senha atual',tipo:'password'},{k:'s1',rot:'Nova senha',tipo:'password'},{k:'s2',rot:'Repita a nova senha',tipo:'password'}],fd=>{
+    const a=String(fd.s1||''); const f=comSenhaFraca(a); if(f){ aviso(f); return false; } if(a!==String(fd.s2||'')){ aviso('As duas senhas novas não conferem.'); return false; }
+    (async()=>{ try{ const pk=await comPrivada(String(fd.s0||''));
+      CFG.comissao.chave=Object.assign({},CFG.comissao.chave,await comEmbrulhar(pk,a),{trocadaEm:new Date().toISOString()});
+      await nuvemGravar(false); aviso('Senha trocada.',6000);
+    }catch(e){ aviso(e&&e.message==='senha'?'Senha atual incorreta.':'Não consegui trocar: '+(e&&e.message||'erro')); } })();
+  },'Trocar'); }
+async function comAbrir(ev){ if(ev)ev.preventDefault(); if(COM.abrindo)return;
+  const inp=document.getElementById('com-senha'), senha=inp?inp.value:''; if(!senha)return;
+  COM.abrindo=true; COM.erro=''; const bt=document.getElementById('com-abrir'); if(bt){ bt.disabled=true; bt.textContent='Abrindo…'; }
+  try{ const X=CFG.comissaoCifra, cs=crypto.subtle;
+    const pk=await cs.importKey('pkcs8',await comPrivada(senha),{name:'RSA-OAEP',hash:'SHA-256'},false,['decrypt']);
+    const kraw=await cs.decrypt({name:'RSA-OAEP'},pk,_deb64(X.k));
+    const k=await cs.importKey('raw',kraw,{name:'AES-GCM'},false,['decrypt']);
+    const txt=new TextDecoder().decode(await cs.decrypt({name:'AES-GCM',iv:_deb64(X.iv)},k,_deb64(X.c)));
+    COM.dados=comPreparar(JSON.parse(txt));
+    if(!COM.mes){ const ms=comMeses(); const ant=mesKey(new Date(HOJE.getFullYear(),HOJE.getMonth()-1,1)); COM.mes=ms.includes(ant)?ant:(ms[ms.length-1]||''); }
+  }catch(e){ COM.erro=e&&e.message==='senha'?'Senha incorreta.':'Não consegui abrir os dados ('+(e&&e.message||'erro')+'). Se a senha foi recriada, espere a próxima atualização.'; console.warn(e); }
+  finally{ COM.abrindo=false; render(); } }
+function comBloquear(){ COM.dados=null; COM.erro=''; render(); }
+/* nomes unificados; analista comercial não comissiona — o recebimento vai para pendências */
+function comPreparar(P){
+  const anal=new Set((todasMetasOrc()||[]).map(m=>m.orc).filter(Boolean));
+  const L=[], Pd=(P.pend||[]).map(x=>Object.assign({},x,{vendN:x.vend?vendedor(x.vend):''}));
+  (P.linhas||[]).forEach(x=>{ const v=vendedor(x.vend);
+    if(anal.has(v)&&!(todasMetasVend()||[]).some(m=>m.vend===v)){ Pd.push(Object.assign({},x,{vendN:v,motivo:`${v} é analista comercial (sem comissão) — confirmar o vendedor do pedido`})); return; }
+    L.push(Object.assign({},x,{vendN:v})); });
+  return {geradoEm:P.geradoEm,corte:P.corte,linhas:L,pend:Pd}; }
+function comMeses(){ const D=COM.dados; if(!D)return []; return [...new Set(D.linhas.concat(D.pend).map(x=>(x.dtPag||'').slice(0,7)).filter(Boolean))].sort(); }
+const comNoMes=x=>!COM.mes||(COM.mes.length===4?(x.dtPag||'').startsWith(COM.mes):(x.dtPag||'').slice(0,7)===COM.mes);
+const comRotMes=k=>!k?'todo o período':k.length===4?`ano de ${k}`:kMes(k);
+function comFiltrado(){ const D=COM.dados; return {L:D.linhas.filter(comNoMes),P:D.pend.filter(comNoMes)}; }
+function comPorVend(L){ const g=new Map();
+  L.forEach(x=>{ const o=g.get(x.vendN)||{k:x.vendN,n:0,pago:0,base:0,com:0,itens:[]}; o.n++; o.pago+=x.pago; o.base+=x.base; o.com+=x.com; o.itens.push(x); g.set(x.vendN,o); });
+  return [...g.values()].sort((a,b)=>b.com-a.com); }
+const comNum=(v,c)=>v==null||isNaN(v)?'—':Number(v).toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:c==null?2:c});
+const comFams=x=>[...new Set((x.partes||[]).map(p=>p.fam?`${p.fam}${p.pelaOV?'*':''} ${comNum(p.pct,1)}%`:(p.cod||'?')+' s/ %'))].join(' · ');
+function comTabelaPct(){ const T=(CFG.comissao||{}).tabelas||{}, corte=(CFG.comissao||{}).corte;
+  if(!T.antiga&&!T.nova)return '<div class="nota">Tabela de % por família ainda não configurada.</div>';
+  const cods=[...new Set([...(T.antiga||[]),...(T.nova||[])].map(t=>t.cod))].sort();
+  const by=q=>Object.fromEntries((T[q]||[]).map(t=>[t.cod,t]));
+  const A=by('antiga'), N=by('nova');
+  return tab([{t:'Código'},{t:'Família (tabela antiga)',f:1},{t:'% antiga',n:1},{t:'Família (tabela nova)',f:1},{t:'% nova',n:1}],
+    cods.map(c=>[c+'-…',A[c]?`${esc(A[c].abrev)} — ${esc(A[c].desc)}`:'—',A[c]?comNum(A[c].pct,1)+'%':'—',N[c]?`${esc(N[c].abrev)} — ${esc(N[c].desc)}`:'—',N[c]?comNum(N[c].pct,1)+'%':'—']))
+    +`<div class="nota">${corte?`Tabela nova para pedidos incluídos a partir de <b>${fmtData(new Date(corte+'T12:00'))}</b>; antes disso, a antiga.`:'<b>Data de início da tabela nova ainda não definida</b>: todos os recebimentos estão pela tabela antiga.'}</div>`; }
+VISTA.comissoes=function(){
+  const C=CFG.comissao||{}, X=CFG.comissaoCifra;
+  const topo=sec('Comissões dos vendedores','Comissão no <b>recebimento</b>: o que o cliente pagou no mês (Omie, contas a receber), rateado pelos itens da nota e pago pelo % da família de cada item. Analistas comerciais não comissionam. Esta aba é protegida por senha e nunca entra em relatórios, e-mails ou apresentações do painel.','com-topo');
+  if(!C.chave)return topo+card('Proteção por senha','',NUVEM.ok
+      ?`<p>Antes de mostrar qualquer valor, crie a senha desta aba. Os valores só são gravados no painel <b>cifrados</b> com ela: quem não tiver a senha não lê, nem olhando o código da página.</p><div class="pl-bar"><button class="btn" onclick="comCriarSenha()">Criar senha</button></div>`
+      :'<p>A senha desta aba ainda não foi criada pelo responsável.</p>');
+  if(!X)return topo+card('Aguardando os dados','',`<p>Senha criada${C.chave.criadaEm?` em ${fmtData(new Date(C.chave.criadaEm))}`:''}. Os valores entram cifrados na próxima atualização do painel (botão ↻ Atualizar ou a automática).</p>${NUVEM.ok?'<div class="pl-bar"><button class="btn sec" onclick="comTrocarSenha()">Trocar senha</button></div>':''}`);
+  if(!COM.dados)return topo+card('Aba protegida','',`<form class="com-cad" onsubmit="comAbrir(event)" autocomplete="off">
+      <label>Senha <input id="com-senha" class="campo" type="password" autocomplete="off" style="max-width:280px"></label>
+      <button id="com-abrir" class="btn" type="submit">Abrir</button>${COM.erro?`<span class="com-erro">${esc(COM.erro)}</span>`:''}</form>
+      <p class="nota">Dados de ${fmtDH(new Date(X.em))}. Aberta, a aba fica disponível só nesta janela até você bloquear ou recarregar a página.</p>
+      ${NUVEM.ok?`<div class="pl-bar"><button class="btn sec" type="button" onclick="comTrocarSenha()">Trocar senha</button><button class="btn sec" type="button" onclick="comCriarSenha(true)">Esqueci a senha (recriar)</button></div>`:''}`);
+  const D=COM.dados, ms=comMeses(), anos=[...new Set(ms.map(m=>m.slice(0,4)))];
+  const {L,P}=comFiltrado(), V=comPorVend(L), tc=somar(L,x=>x.com), tb=somar(L,x=>x.base), tp=somar(P,x=>x.pago);
+  let h=topo+`<div class="com-barra"><label>Recebido em <select class="campo" onchange="COM.mes=this.value;render()">
+      ${ms.slice().reverse().map(m=>`<option value="${m}"${m===COM.mes?' selected':''}>${kMes(m)}</option>`).join('')}
+      ${anos.slice().reverse().map(a=>`<option value="${a}"${a===COM.mes?' selected':''}>Ano de ${a}</option>`).join('')}
+      <option value=""${!COM.mes?' selected':''}>Todo o período</option></select></label>
+    <button class="btn" onclick="comRelatorios()">⬇ Gerar relatório</button>
+    <button class="btn sec" onclick="comExcel()">Excel</button>
+    <button class="btn sec" onclick="comBloquear()">🔒 Bloquear</button>
+    <span class="nota">dados de ${fmtDH(new Date(D.geradoEm))}</span></div>`;
+  h+=`<div class="g g4 kpis-2">
+    ${kpi('Comissão a pagar',fmtBRL(tc),`${comRotMes(COM.mes)} · ${fmtN(V.length)} vendedor(es)`,'lar')}
+    ${kpi('Recebido comissionado',fmtBRL(tb),`${fmtN(L.length)} recebimento(s) · média ${tb?comNum(tc/tb*100,2):'0'}%`,'neutro')}
+    ${kpi('Pendências',fmtN(P.length),P.length?`${fmtBRL(tp)} recebidos sem comissão calculada`:'nada pendente',P.length?'err':'ok')}
+    ${kpi('Maior comissão',V[0]?esc(nomeCurto(V[0].k)):'—',V[0]?fmtBRL(V[0].com):'','neutro')}</div>`;
+  h+=sec('Resumo por vendedor',`O que vai para o financeiro em ${esc(comRotMes(COM.mes))}. "Base" = parte do recebimento com % definido.`,'com-vend');
+  h+=card('','',tab([{t:'Vendedor',f:1},{t:'Recebimentos',n:1},{t:'Recebido',n:1},{t:'Base',n:1},{t:'% médio',n:1},{t:'Comissão',n:1},{t:''}],
+    V.map(v=>[esc(v.k),fmtN(v.n),fmtBRL(v.pago),fmtBRL(v.base),v.base?comNum(v.com/v.base*100,2)+'%':'—',`<b>${fmtBRL(v.com)}</b>`,`<button class="mini" onclick="comPDFVend(${esc(JSON.stringify(v.k))})">PDF</button>`])
+    .concat(V.length?[['<b>Total</b>',`<b>${fmtN(L.length)}</b>`,`<b>${fmtBRL(somar(L,x=>x.pago))}</b>`,`<b>${fmtBRL(tb)}</b>`,tb?`<b>${comNum(tc/tb*100,2)}%</b>`:'—',`<b>${fmtBRL(tc)}</b>`,'']]:[])));
+  h+=sec('Recebimentos comissionados','Um recebimento por linha. Família: código da família e % aplicado; * = item sem família de venda no código, pago pela família do pedido (Controle de Pedidos).','com-det');
+  h+=card('','',tab([{t:'Recebido em'},{t:'Vendedor'},{t:'Cliente',f:1},{t:'Documento'},{t:'OV'},{t:'Pedido em'},{t:'Tabela'},{t:'Famílias'},{t:'Recebido',n:1},{t:'Base',n:1},{t:'Comissão',n:1}],
+    L.slice().sort((a,b)=>(a.vendN+a.dtPag).localeCompare(b.vendN+b.dtPag)).map(x=>[fmtData(new Date(x.dtPag+'T12:00')),esc(nomeCurto(x.vendN)),esc(x.cli),esc(`${x.tipo} ${x.doc} ${x.parc}`),esc(x.ov||'—'),x.dtPed?fmtData(new Date(x.dtPed+'T12:00')):'—',x.tabela,`<small>${esc(comFams(x))}</small>`,fmtBRL(x.pago),fmtBRL(x.base),`<b>${fmtBRL(x.com)}</b>`]),520));
+  h+=sec('Pendências — recebido sem comissão calculada','O financeiro decide antes de pagar: corrigir o cadastro no Omie/Controle (entra sozinho na próxima atualização) ou lançar à parte.','com-pend');
+  h+=card('','',tab([{t:'Recebido em'},{t:'Cliente',f:1},{t:'Documento'},{t:'OV'},{t:'Vendedor'},{t:'Valor',n:1},{t:'Motivo',f:1}],
+    P.slice().sort((a,b)=>(a.dtPag||'').localeCompare(b.dtPag||'')).map(x=>[x.dtPag?fmtData(new Date(x.dtPag+'T12:00')):'—',esc(x.cli),esc(`${x.tipo} ${x.doc} ${x.parc}`),esc(x.ov||'—'),esc(x.vendN||x.vend||'—'),fmtBRL(x.pago),esc(x.motivo)]),420));
+  h+=sec('Tabela de comissão por família','Planilha "Comissão por Família LS FIRE 2026 Rev.01". O código do item (004-…) diz a família.','com-tab')+card('','',comTabelaPct());
+  if(NUVEM.ok)h+=`<div class="pl-bar"><button class="btn sec" onclick="comDefinirCorte()">Data de início da tabela nova</button><button class="btn sec" onclick="comTrocarSenha()">Trocar senha</button></div>`;
+  return h; };
+function comDefinirCorte(){ const C=CFG.comissao||{};
+  formModal('Data de início da tabela nova',[{k:'d',rot:'Pedidos incluídos a partir de',tipo:'date',v:C.corte||'',ajuda:'Pedidos antes dessa data seguem a tabela antiga. Vale a partir da próxima atualização do painel.'}],fd=>{
+    CFG.comissao=Object.assign({},C,{corte:String(fd.d||'')||null}); render(); nuvemGravar(false); aviso('Data salva. O cálculo muda na próxima atualização (↻).',7000); },'Salvar'); }
+
+/* ---------- relatórios: PDF geral, PDF por vendedor e Excel ---------- */
+function comLinhasDet(L){ return L.slice().sort((a,b)=>(a.dtPag||'').localeCompare(b.dtPag||'')).map(x=>[x.dtPag?fmtData(new Date(x.dtPag+'T12:00')):'',x.cli,`${x.tipo} ${x.doc} ${x.parc}`.trim(),x.ov||'—',comFams(x),fmtBRL(x.pago),fmtBRL(x.base),fmtBRL(x.com)]); }
+/* PDF desenhado em texto (jsPDF): nítido, pesquisável e leve — sem imagem da tela */
+function comPDF(tit,sub,blocos){
+  const pdf=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4',compress:true});
+  const W=297,H=210,mx=12; let y=0, pag=1;
+  const cab=()=>{ pdf.setFillColor(255,102,0); pdf.rect(0,0,W,3,'F');
+    pdf.setFont('helvetica','bold'); pdf.setFontSize(9); pdf.setTextColor(255,102,0); pdf.text('LS FIRE',mx,10);
+    pdf.setTextColor(30); pdf.setFontSize(14); pdf.text(tit,mx,18);
+    pdf.setFont('helvetica','normal'); pdf.setFontSize(9); pdf.setTextColor(90); pdf.text(sub,mx,23.5);
+    pdf.setFontSize(7.5); pdf.setTextColor(200,40,28); pdf.text('CONFIDENCIAL — uso do financeiro',W-mx,10,{align:'right'}); y=30; };
+  const rod=()=>{ pdf.setFontSize(7.5); pdf.setTextColor(120); pdf.setFont('helvetica','normal');
+    pdf.text(`Gerado em ${fmtDH(new Date())} · Painel Executivo LS Fire · A força da água é a nossa força`,mx,H-6); };
+  const nova=()=>{ rod(); pdf.addPage('a4','landscape'); pag++; cab(); };
+  cab();
+  blocos.forEach(b=>{
+    if(b.kpis){ const w=(W-2*mx-3*(b.kpis.length-1))/b.kpis.length;
+      if(y+18>H-14)nova();
+      b.kpis.forEach(([r,v],i)=>{ const x=mx+i*(w+3); pdf.setDrawColor(225); pdf.setFillColor(250,250,250); pdf.roundedRect(x,y,w,15,1.5,1.5,'FD');
+        pdf.setFontSize(7.5); pdf.setTextColor(110); pdf.text(r.toUpperCase(),x+3,y+5); pdf.setFont('helvetica','bold'); pdf.setFontSize(12); pdf.setTextColor(30); pdf.text(v,x+3,y+12); pdf.setFont('helvetica','normal'); });
+      y+=20; return; }
+    if(b.titulo){ if(y+16>H-14)nova(); pdf.setFont('helvetica','bold'); pdf.setFontSize(10.5); pdf.setTextColor(30); pdf.text(b.titulo,mx,y+4);
+      if(b.nota){ pdf.setFont('helvetica','normal'); pdf.setFontSize(7.5); pdf.setTextColor(110); pdf.text(pdf.splitTextToSize(b.nota,W-2*mx),mx,y+8.5); y+=4; }
+      pdf.setFont('helvetica','normal'); y+=8; }
+    if(b.cols){ const tw=W-2*mx, tot=b.cols.reduce((s,c)=>s+c.w,0), ws=b.cols.map(c=>c.w/tot*tw);
+      const cabT=()=>{ pdf.setFillColor(40,40,40); pdf.rect(mx,y,tw,6,'F'); pdf.setFont('helvetica','bold'); pdf.setFontSize(7.3); pdf.setTextColor(255);
+        let x=mx; b.cols.forEach((c,i)=>{ pdf.text(c.t,c.n?x+ws[i]-1.5:x+1.5,y+4.1,{align:c.n?'right':'left'}); x+=ws[i]; }); y+=6; pdf.setFont('helvetica','normal'); };
+      cabT();
+      b.linhas.forEach((l,ri)=>{ pdf.setFontSize(7.3);
+        const cel=l.map((v,i)=>pdf.splitTextToSize(String(v==null?'':v),ws[i]-3)); const hL=Math.max(1,...cel.map(c=>c.length))*3.3+2.2;
+        if(y+hL>H-14){ nova(); cabT(); pdf.setFontSize(7.3); }
+        const tl=b.total&&ri===b.linhas.length-1; if(tl){ pdf.setFillColor(255,236,222); pdf.rect(mx,y,tw,hL,'F'); pdf.setFont('helvetica','bold'); }
+        else if(ri%2){ pdf.setFillColor(246,246,246); pdf.rect(mx,y,tw,hL,'F'); }
+        pdf.setTextColor(30); let x=mx; cel.forEach((c,i)=>{ pdf.text(c,b.cols[i].n?x+ws[i]-1.5:x+1.5,y+3.6,{align:b.cols[i].n?'right':'left'}); x+=ws[i]; });
+        pdf.setFont('helvetica','normal'); y+=hL; });
+      if(!b.linhas.length){ pdf.setFontSize(8); pdf.setTextColor(110); pdf.text('Nada neste período.',mx+1.5,y+4); y+=6; }
+      y+=6; } });
+  rod();
+  /* "página x de y" depois de saber o total */
+  for(let i=1;i<=pag;i++){ pdf.setPage(i); pdf.setFontSize(7.5); pdf.setTextColor(120); pdf.text(`Página ${i} de ${pag}`,W-mx,H-6,{align:'right'}); }
+  return pdf.output('blob'); }
+const COM_COLS_DET=[{t:'Recebido em',w:17},{t:'Cliente',w:52},{t:'Documento',w:24},{t:'OV',w:12},{t:'Famílias e %',w:46},{t:'Recebido',w:20,n:1},{t:'Base',w:20,n:1},{t:'Comissão',w:19,n:1}];
+const COM_COLS_PEND=[{t:'Recebido em',w:17},{t:'Cliente',w:48},{t:'Documento',w:24},{t:'OV',w:12},{t:'Vendedor',w:24},{t:'Valor',w:20,n:1},{t:'Motivo',w:75}];
+const comPendLinhas=P=>P.slice().sort((a,b)=>(a.dtPag||'').localeCompare(b.dtPag||'')).map(x=>[x.dtPag?fmtData(new Date(x.dtPag+'T12:00')):'',x.cli,`${x.tipo} ${x.doc} ${x.parc}`.trim(),x.ov||'—',x.vendN||x.vend||'—',fmtBRL(x.pago),x.motivo]);
+function comPdfGeral(){ const {L,P}=comFiltrado(), V=comPorVend(L), tc=somar(L,x=>x.com), tb=somar(L,x=>x.base);
+  return comPDF('Comissões dos vendedores — relatório geral',`Recebimentos de ${comRotMes(COM.mes)} · comissão no recebimento, % por família${COM.dados.corte?` (tabela nova a partir de ${fmtData(new Date(COM.dados.corte+'T12:00'))})`:' (tabela antiga)'} · dados de ${fmtDH(new Date(COM.dados.geradoEm))}`,[
+    {kpis:[['Comissão a pagar',fmtBRL(tc)],['Recebido comissionado',fmtBRL(tb)],['Vendedores',fmtN(V.length)],['Pendências',`${fmtN(P.length)} · ${fmtBRL(somar(P,x=>x.pago))}`]]},
+    {titulo:'Resumo por vendedor',cols:[{t:'Vendedor',w:60},{t:'Recebimentos',w:20,n:1},{t:'Recebido',w:28,n:1},{t:'Base',w:28,n:1},{t:'% médio',w:18,n:1},{t:'Comissão',w:28,n:1}],total:true,
+      linhas:V.map(v=>[v.k,fmtN(v.n),fmtBRL(v.pago),fmtBRL(v.base),v.base?comNum(v.com/v.base*100,2)+'%':'—',fmtBRL(v.com)]).concat([['Total',fmtN(L.length),fmtBRL(somar(L,x=>x.pago)),fmtBRL(tb),tb?comNum(tc/tb*100,2)+'%':'—',fmtBRL(tc)]])},
+    ...V.map(v=>({titulo:`${v.k} — ${fmtBRL(v.com)}`,cols:COM_COLS_DET,linhas:comLinhasDet(v.itens)})),
+    {titulo:'Pendências (recebido sem comissão calculada)',nota:'Não entram no total acima. Corrigir o cadastro no Omie/Controle ou decidir à parte.',cols:COM_COLS_PEND,linhas:comPendLinhas(P)}]); }
+function comPdfVend(v){ const {P}=comFiltrado(), pv=P.filter(x=>x.vendN===v.k);
+  return comPDF(`Comissão — ${v.k}`,`Recebimentos de ${comRotMes(COM.mes)} · comissão no recebimento, % por família · dados de ${fmtDH(new Date(COM.dados.geradoEm))}`,[
+    {kpis:[['Comissão a pagar',fmtBRL(v.com)],['Recebido comissionado',fmtBRL(v.base)],['Recebimentos',fmtN(v.n)],['% médio',v.base?comNum(v.com/v.base*100,2)+'%':'—']]},
+    {titulo:'Recebimentos comissionados',nota:'Família: código e % aplicado; * = item sem família de venda no código, pago pela família do pedido.',cols:COM_COLS_DET,total:true,
+      linhas:comLinhasDet(v.itens).concat([['Total','','','','',fmtBRL(v.pago),fmtBRL(v.base),fmtBRL(v.com)]])},
+    ...(pv.length?[{titulo:'Pendências deste vendedor',nota:'Recebido sem comissão calculada — não entra no total.',cols:COM_COLS_PEND,linhas:comPendLinhas(pv)}]:[])]); }
+const comArq=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'');
+let _COM_GER=false;
+async function comRelatorios(){ if(!COM.dados||_COM_GER)return; _COM_GER=true;
+  try{ aviso('Gerando os relatórios…'); await _libsPDF();
+    const {L}=comFiltrado(), V=comPorVend(L), per=comArq(comRotMes(COM.mes));
+    baixarBlob(comPdfGeral(),`Comissoes-Geral-${per}.pdf`);
+    for(const v of V){ await new Promise(r=>setTimeout(r,350)); baixarBlob(comPdfVend(v),`Comissao-${comArq(v.k)}-${per}.pdf`); }
+    await new Promise(r=>setTimeout(r,350)); comExcel();
+    aviso(`Relatório geral, ${V.length} por vendedor e a planilha prontos para salvar.`,8000);
+  }catch(e){ console.error(e); aviso('Não consegui gerar os PDFs ('+(e&&e.message||'erro')+').'); }
+  finally{ _COM_GER=false; } }
+async function comPDFVend(k){ if(!COM.dados)return; try{ await _libsPDF(); const v=comPorVend(comFiltrado().L).find(x=>x.k===k); if(v)baixarBlob(comPdfVend(v),`Comissao-${comArq(k)}-${comArq(comRotMes(COM.mes))}.pdf`); }
+  catch(e){ aviso('Não consegui gerar o PDF ('+(e&&e.message||'erro')+').'); } }
+function comExcel(){ if(!COM.dados)return; const {L,P}=comFiltrado(), V=comPorVend(L), wb=XLSX.utils.book_new();
+  const add=(n,cab,rows)=>{ const ws=XLSX.utils.aoa_to_sheet([cab,...rows]); ws['!cols']=cab.map(()=>({wch:16})); XLSX.utils.book_append_sheet(wb,ws,n.slice(0,31)); };
+  const det=x=>[x.dtPag,x.vendN,x.cli,x.tipo,x.doc,x.parc,x.ov,x.dtPed,x.tabela,comFams(x),x.pago,x.base,x.com];
+  const cabD=['Recebido em','Vendedor','Cliente','Tipo','Documento','Parcela','OV','Pedido em','Tabela','Famílias e %','Recebido','Base','Comissão'];
+  add('Geral',['Vendedor','Recebimentos','Recebido','Base','Comissão'],V.map(v=>[v.k,v.n,v.pago,v.base,v.com]).concat([['Total',L.length,somar(L,x=>x.pago),somar(L,x=>x.base),somar(L,x=>x.com)]]));
+  add('Recebimentos',cabD,L.map(det));
+  add('Itens',['Recebido em','Vendedor','Documento','OV','Código do item','Descrição','Família','Pela família do pedido','%','Base do item','Comissão do item'],
+    L.flatMap(x=>(x.partes||[]).map(p=>[x.dtPag,x.vendN,`${x.tipo} ${x.doc} ${x.parc}`,x.ov,p.cod,p.desc,p.fam,p.pelaOV?'sim':'',p.pct,p.base,p.com])));
+  const usados=new Set(['Geral','Recebimentos','Itens','Pendências']);
+  V.forEach(v=>{ let n=comArq(nomeCurto(v.k)).slice(0,28)||'Vendedor', i=2; while(usados.has(n))n=n.slice(0,26)+'-'+(i++); usados.add(n);
+    add(n,cabD,v.itens.map(det).concat([['Total','','','','','','','','','',v.pago,v.base,v.com]])); });
+  add('Pendências',['Recebido em','Cliente','Tipo','Documento','Parcela','OV','Vendedor','Valor','Motivo'],P.map(x=>[x.dtPag,x.cli,x.tipo,x.doc,x.parc,x.ov,x.vendN||x.vend,x.pago,x.motivo]));
+  add('Leia-me',['Item','Descrição'],[['Período',comRotMes(COM.mes)],['Gerado em',fmtDH(new Date())],['Dados de',fmtDH(new Date(COM.dados.geradoEm))],
+    ['Regra','Comissão no recebimento (Omie, contas a receber, categorias 1.01.01/02/03/99). Rateio pelos itens da NF; % da família pelo código do item; item sem família de venda usa a família do pedido no Controle de Pedidos.'],
+    ['Tabela',COM.dados.corte?`Nova para pedidos incluídos a partir de ${COM.dados.corte}; antes, a antiga.`:'Antiga (data de início da nova não definida).'],
+    ['Analistas','Analistas comerciais não comissionam; recebimento com analista como vendedor vai para Pendências.'],
+    ['Pendências','Não entram nos totais: o financeiro decide.']]);
+  baixarBlob(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array',compression:true})],{type:XLSX_MIME}),`Comissoes-${comArq(comRotMes(COM.mes))}.xlsx`); }
 
 /* ---------- exportar ---------- */
 /* Dentro do Claude (artefato) a página não pode baixar sozinha: o arquivo passa

@@ -28,11 +28,14 @@ OMIE=sim; if [ "$(cat /tmp/omie.rc)" != 0 ]; then OMIE="não ($(grep -m1 -E 'Err
 CTRL="$(grep -m1 '^Controle de Pedidos' /tmp/sharepoint.log)"; if [ "$(cat /tmp/sharepoint.rc)" != 0 ]; then CTRL="não ($(tail -1 /tmp/sharepoint.log | cut -c1-160))"; rm -f /tmp/coleta/API-SharePoint_*.xlsx; fi
 node ferramentas/ploomes_importar.js /tmp/painel.html /tmp/coleta > /tmp/importar.log 2>&1 || { echo "FALHA: importação"; tail -5 /tmp/importar.log; exit 1; }
 passo "importado: $(grep -m1 '^referência' /tmp/importar.log)"
-TESTES=(fumaca inconsistencias-v3 futuro condicoes-pagamento produtos); [ "$MODO" = completa ] && TESTES+=(apresentacao clica-tudo)
+# comissões: calculadas no recebimento e gravadas CIFRADAS (só com a senha criada no painel); sem Omie, fica a versão anterior
+COMIS="sem Omie"; if [ "$(cat /tmp/omie.rc)" = 0 ]; then COMIS=$(node ferramentas/comissoes.js /tmp/omie /tmp/painel.html 2>&1 | tail -1) || COMIS="FALHA no cálculo das comissões (fica a versão anterior): $COMIS"; fi
+passo "$COMIS"
+TESTES=(fumaca inconsistencias-v3 futuro condicoes-pagamento produtos comissoes); [ "$MODO" = completa ] && TESTES+=(apresentacao clica-tudo)
 for t in "${TESTES[@]}"; do
   out=$(timeout 600 node "testes/$t.js" /tmp/painel.html 2>&1); rc=$?
   if [ $rc != 0 ] || echo "$out" | grep -qE '^✗|ERROS \([1-9]|ERROS JS: [^n]'; then echo "FALHA: teste $t"; echo "$out" | grep -E '✗|ERROS|verificações' | head -8; exit 1; fi
 done
 passo "testes ok (${TESTES[*]})"
-node ferramentas/publicaveis.js /tmp/painel.html /tmp/pub >/dev/null && passo "versões publicáveis em /tmp/pub · Omie: $OMIE · Controle de Pedidos: $CTRL · $(grep -m1 -o "em [0-9]* s" /tmp/omie.log | tail -1)"
+node ferramentas/publicaveis.js /tmp/painel.html /tmp/pub >/dev/null && passo "versões publicáveis em /tmp/pub · Omie: $OMIE · Controle de Pedidos: $CTRL · Comissões: ${COMIS%% ·*} · $(grep -m1 -o "em [0-9]* s" /tmp/omie.log | tail -1)"
 echo "OK"
