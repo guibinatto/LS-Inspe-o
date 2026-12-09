@@ -468,3 +468,4 @@ A pedido do diretor comercial: "Em negociação" passou de 20% para 50% e "Obra 
 - `n.ganho = marcador "6. Fechado - Ganho" || n.vendaFeita`. O campo Venda Ganha sozinho não faz mais ganho (EMS em cotação, Cargill em negociação).
 - Depois do corte, `vendasConsolidadas` só leva ao total o negócio do CRM com `n.vendaFeita` (antes bastava `n.dtConv`).
 - Verificações → Negócios: `n-ganhoetapa` (Venda Ganha = Sim com marcador de cotação/negociação/standby) e `n-semvenda` (marcado como ganho, mas falta Data conversão ou venda vinculada).
+- Conversão sem base comparável também quando as perdas quase não foram registradas: ≥ 10 ganhos e perdas < 5% dos decididos (2025: 59 ganhos, 1 perda). Sem isso o teste inconsistencias-v3 barrava a atualização automática (−42 p.p. contra 2025).

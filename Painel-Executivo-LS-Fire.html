@@ -9457,7 +9457,10 @@ function indicadores(C){ const P=C.P; if(!P||!P.ini)return null;
   /* base comparável (v2026.11-3): conversão sem nenhuma perda registrada (ex.: histórico OMIE de 2025) ou
      com perdas sem data que podem ser do período não é comparável; ciclo sem data de abertura, ou com a
      abertura registrada no próprio fechamento (mediana ≤ 1 dia), também não. */
-  const convBase=semDataPossiveis.length?`conversão incompleta: ${semDataPossiveis.length} perda(s) sem data confiável podem ser deste período`:!per.length?'sem perdas registradas no período':null;
+  /* (09/12/26) perdas quase não registradas também não são base: 2025 tem 59 ganhos e 1 perda
+     (o CRM nasceu em out/2025 e quase só registrou o que fechou) — 98% de conversão e "−42 p.p." */
+  const quaseSemPerda=gan.length>=10&&per.length>0&&per.length/(gan.length+per.length)<0.05;
+  const convBase=semDataPossiveis.length?`conversão incompleta: ${semDataPossiveis.length} perda(s) sem data confiável podem ser deste período`:!per.length?'sem perdas registradas no período':quaseSemPerda?`perdas quase não registradas no período (${per.length} de ${gan.length+per.length} decididos)`:null;
   const cicloBase=!ciclos.length?'sem data de abertura':med(ciclos)<=1?'abertura registrada no próprio fechamento (mediana ≤ 1 dia)':null;
   const atual=P.fim>=R||isoD(P.fim)===isoD(R);
   /* posição: no período em andamento é a posição atual; num período encerrado,
