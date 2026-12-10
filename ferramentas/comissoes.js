@@ -88,10 +88,16 @@ const NAO_VEND = /financeiro|via api|^api$|^admin/i;
 const r2 = v => Math.round(v * 100) / 100;
 
 /* vendas: pedidos de produto e ordens de serviço */
+/* NF-e de saída de cada pedido (Omie, notas): o financeiro identifica o recebimento pela NF.
+   A NFS-e das ordens de serviço não vem na listagem do Omie: a conferência casa OS por cliente e valor. */
+const NFP = new Map();
+for (const n of ler('notas') || []) { const id = n.ide || {}, cp = n.compl || {};
+  if (id.tpNF !== '1' || !cp.nIdPedido || id.dCan || id.cDeneg === 'S') continue;
+  const k = String(cp.nIdPedido), a = NFP.get(k) || []; a.push(String(+id.nNF)); NFP.set(k, a); }
 const vendas = [];
 for (const p of peds) { const cab = p.cabecalho || {}, inf = p.infoCadastro || {};
   if (inf.cancelado === 'S' || cab.etapa === '00') continue;
-  vendas.push({ tipo: 'Pedido', ov: String(cab.numero_pedido || ''), parc: parcelas((p.lista_parcelas || {}).parcela, x => x.data_vencimento, x => x.percentual, x => x.valor), dt: dBR(inf.dInc), dtFat: inf.faturado === 'S' ? dBR(inf.dFat) : null, dtPrev: dBR(cab.data_previsao), cliC: cab.codigo_cliente, codV: (p.informacoes_adicionais || {}).codVend,
+  vendas.push({ tipo: 'Pedido', ov: String(cab.numero_pedido || ''), nfs: NFP.get(String(cab.codigo_pedido || '')) || [], parc: parcelas((p.lista_parcelas || {}).parcela, x => x.data_vencimento, x => x.percentual, x => x.valor), dt: dBR(inf.dInc), dtFat: inf.faturado === 'S' ? dBR(inf.dFat) : null, dtPrev: dBR(cab.data_previsao), cliC: cab.codigo_cliente, codV: (p.informacoes_adicionais || {}).codVend,
     imp: (T => { const m = +T.valor_mercadorias || 0, i = (+T.valor_icms || 0) + (+T.valor_pis || 0) + (+T.valor_cofins || 0) + (+T.valor_iss || 0); return m > 0 && i > 0 ? i / m * 100 : null; })(p.total_pedido || {}),
     itens: (p.det || []).map(x => ({ cod: (x.produto || {}).codigo || '', desc: (x.produto || {}).descricao || '', v: +(x.produto || {}).valor_total || 0 })).filter(x => x.v > 0) }); }
 for (const o of oss) { const cab = o.Cabecalho || {}, inf = o.InfoCadastro || {}, ad = o.InformacoesAdicionais || {};
@@ -101,6 +107,16 @@ for (const o of oss) { const cab = o.Cabecalho || {}, inf = o.InfoCadastro || {}
   vendas.push({ tipo: 'OS', ov: String(cab.cNumOS || ''), parc: parcelas(o.Parcelas, x => x.dDtVenc, x => x.nPercentual, x => x.nValor), dt: dBR(inf.dDtInc), dtFat: inf.cFaturada === 'S' ? dBR(inf.dDtFat) : null, dtPrev: dBR(cab.dDtPrevisao), cliC: cab.nCodCli, codV: cab.nCodVend, imp: iOS > 0 && +cab.nValorTotal > 0 ? iOS / cab.nValorTotal * 100 : null,
     itens: [{ cod: f + '-', desc: ((o.ServicosPrestados || [])[0] || {}).cDescServ || (f === '020' ? 'Locação' : 'Serviço'), v: +cab.nValorTotal || 0 }].filter(x => x.v > 0) }); }
 
+/* mesmo pedido lançado mais de uma vez no Omie (mesmo número e mesmo valor, não cancelado — ex.: 500095 três
+   vezes) é UMA venda: vale a 1ª inclusão; NF, faturamento e parcelas vêm da cópia faturada. Mesmo número com
+   valor diferente são vendas distintas e ficam separadas. */
+{ const tot = s => Math.round(s.itens.reduce((t, x) => t + x.v, 0) * 100), G = new Map();
+  for (const s of vendas) { const k = s.tipo + '|' + s.ov + '|' + tot(s), a = G.get(k); if (!a) { G.set(k, s); continue; }
+    const fa = [a, s].filter(x => x.dtFat).sort((x, y) => x.dtFat.localeCompare(y.dtFat))[0];
+    const m = Object.assign({}, fa || a, { dt: [a.dt, s.dt].filter(Boolean).sort()[0], nfs: [...new Set([...(a.nfs || []), ...(s.nfs || [])])], dup: (a.dup || 1) + 1 });
+    G.set(k, m); }
+  const antes = vendas.length; vendas.splice(0, vendas.length, ...G.values());
+  if (vendas.length < antes) console.log(`comissões: ${antes - vendas.length} lançamento(s) repetido(s) do mesmo pedido no Omie contado(s) uma vez só`); }
 const linhas = [], pend = [], ger = [];
 for (const s of vendas) {
   if (!s.dt || !s.itens.length) continue;
@@ -117,9 +133,9 @@ for (const s of vendas) {
   const qual = elegivel && dtProp && dtProp >= corte ? 'nova' : 'antiga', T = TAB[qual] || {};
   /* tabela nova: % sobre a venda LÍQUIDA (sem ICMS, PIS, COFINS, ISS); antiga: sobre o valor bruto */
   const liq = qual === 'nova', pImp = liq ? (s.imp != null ? s.imp : IMP_EST) : 0, impEst = liq && s.imp == null;
-  const base = { tipo: s.tipo, ov: s.ov, dt: s.dt, dtFat: s.dtFat, dtPrev: s.dtPrev, parc: s.parc, dtProp, dtPropFonte: dtPropL ? 'Ploomes' : 'venda', cli: nomeCli.get(String(s.cliC)) || '', vend, origemV, famPed: ct ? ct.fam : '', tabela: qual,
+  const base = { tipo: s.tipo, ov: s.ov, nfs: s.nfs || [], dt: s.dt, dtFat: s.dtFat, dtPrev: s.dtPrev, parc: s.parc, dtProp, dtPropFonte: dtPropL ? 'Ploomes' : 'venda', cli: nomeCli.get(String(s.cliC)) || '', vend, origemV, famPed: ct ? ct.fam : '', tabela: qual,
     sobre: liq ? 'líquido' : 'bruto', imp: liq ? r2(pImp) : null, impEst, valor };
-  ger.push({ tipo: s.tipo, ov: s.ov, dt: s.dt, dtFat: s.dtFat, dtPrev: s.dtPrev, parc: s.parc, cli: base.cli, vend, valor });   /* gerencial: toda venda */
+  ger.push({ tipo: s.tipo, ov: s.ov, nfs: s.nfs || [], dt: s.dt, dtFat: s.dtFat, dtPrev: s.dtPrev, parc: s.parc, cli: base.cli, vend, valor });   /* gerencial: toda venda */
   if (!vend) { pend.push(Object.assign(base, { motivo: 'Sem vendedor no Controle de Pedidos nem no Omie' })); continue; }
   if (vs.length > 1) { pend.push(Object.assign(base, { motivo: 'Mais de um vendedor na venda — definir a divisão da comissão' })); continue; }
   if (NAO_VEND.test(vend)) { pend.push(Object.assign(base, { motivo: `Vendedor "${vend}" no Omie não é um vendedor — corrigir no pedido` })); continue; }

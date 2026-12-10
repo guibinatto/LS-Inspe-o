@@ -12206,7 +12206,7 @@ async function comAbrir(ev){ if(ev)ev.preventDefault(); if(COM.abrindo)return;
     if(!COM.mes){ const ms=comMeses(); const ant=mesKey(new Date(HOJE.getFullYear(),HOJE.getMonth()-1,1)); COM.mes=ms.includes(ant)?ant:(ms[ms.length-1]||''); }
   }catch(e){ COM.erro=e&&e.message==='senha'?'Senha incorreta.':'Não consegui abrir os dados ('+(e&&e.message||'erro')+'). Se a senha foi recriada, espere a próxima atualização.'; console.warn(e); }
   finally{ COM.abrindo=false; render(); } }
-function comBloquear(){ COM.dados=null; COM.erro=''; COM.pgSel=''; render(); }
+function comBloquear(){ COM.dados=null; COM.erro=""; COM.pgSel=""; COM.conf=null; render(); }
 /* nomes unificados; analista comercial não comissiona — a venda vai para pendências.
    Quem tem comissão GERENCIAL (CFG.comissao.gerencial.nome) e quem está em CFG.comissao.semComissao
    não comissionam como vendedor: as vendas deles entram só na base gerencial. */
@@ -12220,7 +12220,8 @@ function comPreparar(P){
   (P.linhas||[]).forEach(x=>{ const v=vendedor(x.vend); if(fora.has(v))return;
     if(anal.has(v)&&!(todasMetasVend()||[]).some(m=>m.vend===v)){ Pd.push(Object.assign({},x,{vendN:v,motivo:`${v} é analista comercial (sem comissão) — confirmar o vendedor da venda`})); return; }
     L.push(Object.assign({},x,{vendN:v})); });
-  return {v1:!(P.v>=2),geradoEm:P.geradoEm,corte:P.corte,linhas:L,pend:Pd,ger:P.ger||null}; }
+  return {v1:!(P.v>=2),geradoEm:P.geradoEm,corte:P.corte,linhas:L,pend:Pd,ger:P.ger||null,
+    todas:(P.linhas||[]).map(x=>Object.assign({},x,{_ok:1})).concat((P.pend||[]).map(x=>Object.assign({},x,{_ok:0})))}; }
 function comMeses(){ const D=COM.dados; if(!D)return []; return [...new Set(D.linhas.concat(D.pend,D.ger||[]).map(x=>(x.dt||'').slice(0,7)).filter(Boolean))].sort(); }
 const comNoMes=x=>!COM.mes||(COM.mes.length===4?(x.dt||'').startsWith(COM.mes):(x.dt||'').slice(0,7)===COM.mes);
 const comRotMes=k=>!k?'todo o período':k.length===4?`ano de ${k}`:kMes(k);
@@ -12300,8 +12301,11 @@ VISTA.comissoes=function(){
       <option value=""${!COM.mes?' selected':''}>Todo o período</option></select></label>
     <button class="btn" onclick="comRelatorios()">⬇ Gerar relatório</button>
     <button class="btn sec" onclick="comExcel()">Excel</button>
+    <button class="btn sec" onclick="comConfEscolher()" title="Abre o Excel do relatório de comissões por recebimento e confere linha a linha com a regra">Conferir relatório de comissões</button>
+    <button class="btn sec" onclick="comTabelaFin()" title="Excel com a regra, a família e o % de cada pedido/NF, para o cálculo da comissão">Tabela por pedido/NF</button>
     <button class="btn sec" onclick="comBloquear()">🔒 Bloquear</button>
     <span class="nota">dados de ${fmtDH(new Date(D.geradoEm))}</span></div>`;
+  if(COM.conf)h+=comConfHtml();
   h+=`<div class="g g4 kpis-2">
     ${kpi('Comissão dos vendedores',fmtBRL(tc),`${comRotMes(COM.mes)} · ${fmtN(V.length)} vendedor(es)`,'lar')}
     ${kpi('Vendas comissionadas',fmtBRL(tb),`${fmtN(L.length)} venda(s) · média ${tb?comNum(tc/tb*100,2):'0'}%`,'neutro')}
@@ -12344,6 +12348,153 @@ function comDefinirCorte(){ const C=CFG.comissao||{};
   formModal('Data de início da tabela nova',[{k:'d',rot:'Propostas criadas a partir de',tipo:'date',v:C.corte||'',ajuda:'Propostas (1ª revisão no Ploomes) antes dessa data seguem a tabela antiga. Vale a partir da próxima atualização do painel.'}],fd=>{
     CFG.comissao=Object.assign({},C,{corte:String(fd.d||'')||null}); render(); nuvemGravar(false); aviso('Data salva. O cálculo muda na próxima atualização (↻).',7000); },'Salvar'); }
 
+/* ---------- conferência do relatório de comissões por recebimento (Excel do financeiro) ----------
+   O financeiro calcula a comissão por parcela recebida (uma linha por NF/parcela). Aqui cada linha é ligada à
+   venda (NF-e → pedido pelo Omie; nº 5xxxxx = o próprio pedido; NFS-e → OS do mesmo cliente e valor) e
+   recalculada pela regra: tabela antiga sobre o valor recebido, tabela nova sobre o valor líquido, com a tabela
+   decidida pela DATA DA PROPOSTA. "% fixo" e agentes de negócio (AN) são exceções fora da política: aparecem
+   listados, sem julgamento. O arquivo é lido só neste navegador e não é gravado em lugar nenhum. */
+function comConfEscolher(){ if(!COM.dados)return;
+  const i=document.createElement('input'); i.type='file'; i.accept='.xlsx,.xls,.xlsm';
+  i.onchange=()=>{ const f=i.files&&i.files[0]; if(!f)return; const r=new FileReader();
+    r.onload=()=>{ try{ COM.conf=comConferir(XLSX.read(new Uint8Array(r.result),{type:'array',cellDates:true}),f.name); render();
+        setTimeout(()=>{ const e=document.getElementById('com-conf'); if(e)e.scrollIntoView({behavior:'smooth',block:'start'}); },80); }
+      catch(e){ aviso('Não consegui ler o arquivo ('+(e&&e.message||'erro')+').',8000); } };
+    r.readAsArrayBuffer(f); };
+  i.click(); }
+/* acha a aba e a linha de cabeçalho pelos nomes das colunas (a ordem pode mudar de mês para mês) */
+function comConfLer(wb){
+  const C={parc:/^parcela$/,nf:/^nota fiscal$|^nf$/,cli:/^cliente/,dt:/^recebimento$|^data/,rec:/^valor recebido$/,liq:/^valor liquido$/,fam:/^familia$/,cat:/^categoria$/,
+    pct:/^comissao$|^comissao %$|^%$/,regra:/^regra$/,vend:/^vendedor$/,com:/^comissao a receber$|^valor da comissao$/,an:/^an$|agente/};
+  for(const n of wb.SheetNames){ const A=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null});
+    for(let r=0;r<Math.min(A.length,15);r++){ const h=(A[r]||[]).map(c=>norm(c)), ix={};
+      for(const k in C){ const j=h.findIndex(x=>C[k].test(x)); if(j>=0)ix[k]=j; }
+      if(ix.nf==null||ix.vend==null||ix.rec==null||ix.pct==null)continue;
+      const L=[]; for(let q=r+1;q<A.length;q++){ const l=A[q]||[], g=k=>ix[k]==null?null:l[ix[k]];
+        if(g('nf')==null||g('nf')===''||g('vend')==null)continue;
+        let pct=+g('pct')||0; if(pct>0&&pct<1)pct*=100;   /* 0,0225 (formato %) ou 2,25 */
+        L.push({lin:q+1,parc:String(g('parc')||''),nf:String(g('nf')).trim(),cli:String(g('cli')||''),dt:g('dt'),rec:+g('rec')||0,liq:g('liq')==null?null:+g('liq'),
+          fam:g('fam')==null?'':String(g('fam')).trim(),cat:String(g('cat')||''),pct:Math.round(pct*10000)/10000,regra:String(g('regra')||'').trim(),vend:String(g('vend')).trim(),
+          com:g('com')==null?null:+g('com'),an:g('an')?String(g('an')).trim():''}); }
+      return {aba:n,linhas:L}; } }
+  throw new Error('não achei as colunas "Nota Fiscal", "Vendedor", "Valor Recebido" e "Comissão"'); }
+function comConferir(wb,arq){
+  const {aba,linhas}=comConfLer(wb), T=COM.dados.todas||[], fora=comFora(), ger=comGerNome(), gpct=+(((CFG.comissao||{}).gerencial||{}).pct)||0;
+  const porPed=new Map(), porNF=new Map();
+  T.forEach(x=>{ if(x.tipo==='Pedido'){ porPed.set(String(+x.ov),x); (x.nfs||[]).forEach(n=>porNF.set(String(+n),x)); } });
+  const nc=s=>norm(s).replace(/\b(s a|sa|ltda|me|eireli|epp)\b/g,'').replace(/\s+/g,'');
+  const mesmoCli=(a,b)=>a===b||(a.length>=6&&b.startsWith(a))||(b.length>=6&&a.startsWith(b));
+  const isoR=c=>c.dt instanceof Date?comIso(c.dt):/^\d{4}-\d{2}-\d{2}/.test(String(c.dt||''))?String(c.dt).slice(0,10):null;
+  const pctDe=(y,f3)=>{ const p=(y.partes||[]).find(q=>String(q.fam||'').slice(0,3)===f3)||(y.partes||[])[0]; return p?p.pct:null; };
+  const achar=c=>{ const k=String(c.nf).replace(/\D/g,''); if(!k)return null;
+    if(k.length>=6&&porPed.has(String(+k)))return {x:porPed.get(String(+k)),via:'pedido'};
+    if(porNF.has(String(+k)))return {x:porNF.get(String(+k)),via:'NF-e'};
+    /* NFS-e: OS do mesmo cliente com valor (ou parcela) igual ao recebido — ou até 15% menor (imposto retido na fonte).
+       OS recorrentes (mesmo cliente e valor todo mês): a última faturada até a data do recebimento. */
+    const cn=nc(c.cli), vc=vendedor(c.vend), dR=isoR(c);
+    const val=y=>[y.valor].concat((y.parc||[]).map(p=>y.valor*p.pct/100));
+    let cand=T.filter(y=>y.tipo==='OS'&&mesmoCli(nc(y.cli),cn));
+    const ex=cand.filter(y=>val(y).some(v=>Math.abs(v-c.rec)<1)), ret=cand.filter(y=>val(y).some(v=>c.rec<=v+1&&c.rec>=v*0.85));
+    cand=ex.length?ex:ret; if(cand.length>1&&cand.some(y=>vendedor(y.vend)===vc))cand=cand.filter(y=>vendedor(y.vend)===vc);
+    if(dR&&cand.length>1){ const an=cand.filter(y=>(y.dtFat||y.dt||'')<=dR); if(an.length)cand=an; }
+    if(!cand.length)return null;
+    cand.sort((a,b)=>(b.dtFat||b.dt||'').localeCompare(a.dtFat||a.dt||''));
+    const f3=c.fam?String(+c.fam).padStart(3,'0'):'', iguais=cand.every(y=>y.tabela===cand[0].tabela&&pctDe(y,f3)===pctDe(cand[0],f3));
+    return {x:cand[0],via:`OS (cliente e valor${ex.length?'':', com retenção'}${cand.length>1?`; ${cand.length} OS iguais${iguais?', mesma regra':', a mais recente antes do recebimento'}`:''})`}; };
+  const R={arq,aba,em:new Date(),ok:[],div:[],dub:[],exc:[],nao:[],ger:{n:0,ok:0,div:[]},n:linhas.length};
+  for(const c of linhas){ const vc=vendedor(c.vend), regraN=norm(c.regra);
+    if(c.an)R.exc.push({c,tipo:'Agente de negócio',txt:c.an});
+    if(/gerenc/.test(regraN)||(ger&&vc===ger)){ R.ger.n++;
+      if(Math.abs(c.pct-gpct)>0.001)R.ger.div.push({c,mot:[`Gerência a ${comNum(c.pct,2)}% (política: ${comNum(gpct,2)}%)`]}); else R.ger.ok++; continue; }
+    if(/fixo/.test(regraN)&&!(fora.has(vc)&&!c.pct)){ R.exc.push({c,tipo:'% fixo',txt:`${comNum(c.pct,2)}% fixo`}); continue; }
+    const a=achar(c);
+    if(!a){ R.nao.push({c}); continue; }
+    const x=a.x, mot=[], obs=[];
+    const vx=x.vend?vendedor(x.vend):'';
+    if(vx&&vx!==vc)mot.push(`Vendedor: no relatório ${c.vend}; na venda ${vx}`);
+    const sem=fora.has(vc);
+    const partes=x.partes||[], f3=c.fam?String(+c.fam).padStart(3,'0'):'', pt=partes.find(p=>String(p.fam||'').slice(0,3)===f3)||partes[0];
+    if(f3&&x.tipo!=='OS'&&partes.length&&!partes.some(p=>String(p.fam||'').slice(0,3)===f3))obs.push(`Família ${f3} no relatório; na venda ${[...new Set(partes.map(p=>p.fam||'—'))].join(', ')}`);
+    const nova=x.tabela==='nova', pctE=sem?0:(pt&&pt.pct!=null?+pt.pct:null);
+    if(!x._ok&&!sem)obs.push('Venda em pendência no painel: '+(x.motivo||''));
+    if(!sem){ const rc=/nova/.test(regraN)?'nova':/anter|antig/.test(regraN)?'antiga':'';
+      if(rc&&rc!==x.tabela)mot.push(`Tabela ${rc} no relatório; pela regra é a ${x.tabela} (proposta de ${x.dtProp?fmtData(new Date(x.dtProp+'T12:00')):'—'}${x.dtPropFonte==='venda'?', data da venda':''}, corte ${COM.dados.corte?fmtData(new Date(COM.dados.corte+'T12:00')):'—'})`); }
+    if(pctE!=null&&Math.abs(pctE-c.pct)>0.001)mot.push(`% no relatório ${comNum(c.pct,2)}%; pela regra ${comNum(pctE,2)}%${sem?' (sem comissão)':''}`);
+    const baseE=nova&&c.liq!=null?c.liq:c.rec, comE=pctE==null?null:Math.round(baseE*pctE)/100, comC=c.com!=null?c.com:Math.round((/nova/.test(regraN)&&c.liq!=null?c.liq:c.rec)*c.pct)/100;
+    const dif=comE==null?null:Math.round((comC-comE)*100)/100;
+    if(dif!=null&&Math.abs(dif)>=1&&!mot.length)mot.push(nova?'Valor: tabela nova é sobre o valor líquido':'Valor: tabela antiga é sobre o valor recebido');
+    const o={c,x,via:a.via,pctE,comE,comC,dif,mot,obs};
+    /* sem proposta no Ploomes a data é a da venda: se ela diz "nova", a proposta pode ser anterior ao corte */
+    if(mot.length&&x.dtPropFonte==='venda'&&x.tabela==='nova'&&!/nova/.test(regraN)){ o.mot=['Sem proposta ligada no Ploomes: venda após o corte, mas a proposta pode ser anterior — confirmar a data da proposta'].concat(mot); R.dub.push(o); continue; }
+    (mot.length&&(dif==null||Math.abs(dif)>=1)?R.div:R.ok).push(o); }
+  R.difTot=Math.round(somar(R.div,o=>o.dif||0)*100)/100;
+  return R; }
+function comConfTexto(R){ const L=['Conferência do relatório de comissões'+(R.aba?` (${R.aba})`:''),''];
+  if(!R.div.length&&!R.ger.div.length)L.push('Conferi as linhas e está de acordo com a regra.');
+  else{ L.push(`Conferi as linhas. ${R.div.length+R.ger.div.length} precisa(m) de ajuste — diferença total de ${fmtBRL(R.difTot)} ${R.difTot>0?'a mais':'a menos'} no relatório:`,'');
+    R.div.forEach(o=>L.push(`- NF ${o.c.nf} (${o.c.parc}) ${o.c.cli} — ${o.c.vend}: ${o.mot.join('; ')}. Comissão correta ${fmtBRL(o.comE)} (no relatório ${fmtBRL(o.comC)}).`));
+    R.ger.div.forEach(o=>L.push(`- NF ${o.c.nf} ${o.c.cli} — ${o.mot.join('; ')}.`)); }
+  if(R.dub.length){ L.push('','A confirmar (venda sem proposta ligada no Ploomes):'); R.dub.forEach(o=>L.push(`- NF ${o.c.nf} ${o.c.cli} — ${o.c.vend}: está na tabela ${/nova/.test(norm(o.c.regra))?'nova':'antiga'}; se a proposta for de ${fmtData(new Date(COM.dados.corte+'T12:00'))} em diante, a comissão seria ${fmtBRL(o.comE)} (no relatório ${fmtBRL(o.comC)}).`)); }
+  if(R.nao.length){ L.push('','Não consegui identificar a venda destas linhas (conferir à parte):'); R.nao.forEach(o=>L.push(`- NF ${o.c.nf} ${o.c.cli} — ${o.c.vend}`)); }
+  L.push('','Regra: tabela antiga sobre o valor recebido; tabela nova (2,25% equipamentos / 5,5% peças e serviços) sobre o valor líquido, para propostas criadas a partir de '+(COM.dados.corte?fmtData(new Date(COM.dados.corte+'T12:00')):'—')+' (vale a data da proposta, não a do pedido).');
+  return L.join('\n'); }
+function comConfCopiar(bt){ const t=comConfTexto(COM.conf), ok=()=>{ const t0=bt.textContent; bt.textContent='Copiado'; setTimeout(()=>bt.textContent=t0,1500); };
+  try{ navigator.clipboard.writeText(t).then(ok,()=>aviso('Não consegui copiar. Use o Excel da conferência.')); }catch(e){ aviso('Não consegui copiar. Use o Excel da conferência.'); } }
+function comConfHtml(){ const R=COM.conf; if(!R)return '';
+  const dt=v=>v instanceof Date?fmtData(v):v?esc(String(v)):'—', mot=o=>esc(o.mot.join(' · '))+(o.obs&&o.obs.length?`<br><small>${esc(o.obs.join(' · '))}</small>`:'');
+  let h=`<div id="com-conf"></div>`+sec('Conferência do relatório de comissões',`Arquivo <b>${esc(R.arq)}</b> (aba ${esc(R.aba)}), lido só neste navegador — nada é gravado. Cada linha é ligada à venda e recalculada pela regra (tabela pela <b>data da proposta</b>). "% fixo" e agentes de negócio são exceções fora da política: só listados.`,'com-conf-s');
+  h+=card('','',`<div class="g g4 kpis-2">${kpi('Linhas conferidas',fmtN(R.ok.length+R.div.length+R.dub.length+R.ger.n),`${fmtN(R.ok.length+R.ger.ok)} de acordo`,'neutro')}
+    ${kpi('Precisam de ajuste',fmtN(R.div.length+R.ger.div.length),R.div.length?`${fmtBRL(Math.abs(R.difTot))} ${R.difTot>0?'a mais':'a menos'} no relatório`:'nada a corrigir',R.div.length+R.ger.div.length?'err':'ok')}
+    ${kpi('Exceções fora da política',fmtN(R.exc.length),`% fixo e agentes de negócio${R.dub.length?` · ${fmtN(R.dub.length)} a confirmar`:''}`,'neutro')}
+    ${kpi('Venda não identificada',fmtN(R.nao.length),R.nao.length?'conferir à parte':'todas ligadas',R.nao.length?'lar':'ok')}</div>
+    <div class="pl-bar"><button class="btn" onclick="comConfCopiar(this)">Copiar resposta</button><button class="btn sec" onclick="comConfExcel()">Excel da conferência</button><button class="btn sec" onclick="COM.conf=null;render()">Fechar conferência</button></div>`
+    +(R.div.length||R.ger.div.length?'<h4 style="margin:14px 0 6px">Precisam de ajuste</h4>'+tab([{t:'Linha',n:1},{t:'NF'},{t:'Parcela'},{t:'Cliente',f:1},{t:'Vendedor'},{t:'Venda'},{t:'Recebido',n:1},{t:'No relatório',n:1},{t:'Pela regra',n:1},{t:'Diferença',n:1},{t:'Motivo',f:1}],
+      R.div.map(o=>[o.c.lin,esc(o.c.nf),esc(o.c.parc),esc(o.c.cli),esc(nomeCurto(vendedor(o.c.vend))),esc(comVenda(o.x))+`<br><small>${esc(o.via)}</small>`,fmtBRL(o.c.rec),`${comNum(o.c.pct,2)}% · ${fmtBRL(o.comC)}`,o.comE==null?'—':`${comNum(o.pctE,2)}% · ${fmtBRL(o.comE)}`,o.dif==null?'—':`<b>${fmtBRL(o.dif)}</b>`,mot(o)])
+      .concat(R.ger.div.map(o=>[o.c.lin,esc(o.c.nf),esc(o.c.parc),esc(o.c.cli),'Gerência','—',fmtBRL(o.c.rec),comNum(o.c.pct,2)+'%','—','—',esc(o.mot.join(' · '))]))
+      .concat(R.div.length?[['','','','<b>Total</b>','','','','','',`<b>${fmtBRL(R.difTot)}</b>`,'']]:[]),420):'<p class="nota">Nenhuma linha fora da regra.</p>')
+    +(R.dub.length?'<h4 style="margin:14px 0 6px">A confirmar</h4><p class="nota">Venda sem proposta ligada no Ploomes: pela data da venda seria a tabela nova, mas a proposta pode ser anterior ao corte. Não entra na diferença.</p>'+tab([{t:'Linha',n:1},{t:'NF'},{t:'Cliente',f:1},{t:'Vendedor'},{t:'Venda'},{t:'No relatório',n:1},{t:'Se for tabela nova',n:1},{t:'Motivo',f:1}],
+      R.dub.map(o=>[o.c.lin,esc(o.c.nf),esc(o.c.cli),esc(nomeCurto(vendedor(o.c.vend))),esc(comVenda(o.x))+' · '+comDt(o.x),`${comNum(o.c.pct,2)}% · ${fmtBRL(o.comC)}`,o.comE==null?'—':`${comNum(o.pctE,2)}% · ${fmtBRL(o.comE)}`,mot(o)]),260):'')
+    +(R.nao.length?'<h4 style="margin:14px 0 6px">Venda não identificada</h4><p class="nota">Nota de serviço (NFS-e) sem OS do mesmo cliente e valor, ou número que não está no Omie. Conferir à parte.</p>'+tab([{t:'Linha',n:1},{t:'NF'},{t:'Parcela'},{t:'Cliente',f:1},{t:'Vendedor'},{t:'Recebido',n:1},{t:'Regra'},{t:'%',n:1},{t:'Comissão',n:1}],
+      R.nao.map(o=>[o.c.lin,esc(o.c.nf),esc(o.c.parc),esc(o.c.cli),esc(o.c.vend),fmtBRL(o.c.rec),esc(o.c.regra),comNum(o.c.pct,2)+'%',o.c.com==null?'—':fmtBRL(o.c.com)]),300):'')
+    +(R.exc.length?'<h4 style="margin:14px 0 6px">Exceções fora da política (não conferidas)</h4>'+tab([{t:'Linha',n:1},{t:'NF'},{t:'Cliente',f:1},{t:'Vendedor'},{t:'Exceção'},{t:'Detalhe'},{t:'Recebido',n:1},{t:'Comissão',n:1}],
+      R.exc.map(o=>[o.c.lin,esc(o.c.nf),esc(o.c.cli),esc(o.c.vend),o.tipo,esc(o.txt),fmtBRL(o.c.rec),o.c.com==null?'—':fmtBRL(o.c.com)]),300):'')
+    +(R.ok.length?`<details style="margin-top:12px"><summary>${fmtN(R.ok.length)} linha(s) de acordo</summary>`+tab([{t:'Linha',n:1},{t:'NF'},{t:'Cliente',f:1},{t:'Vendedor'},{t:'Venda'},{t:'Tabela'},{t:'%',n:1},{t:'Comissão',n:1}],
+      R.ok.map(o=>[o.c.lin,esc(o.c.nf),esc(o.c.cli),esc(nomeCurto(vendedor(o.c.vend))),esc(comVenda(o.x)),esc(o.x.tabela),comNum(o.c.pct,2)+'%',fmtBRL(o.comC)+(o.obs.length?`<br><small>${esc(o.obs.join(' · '))}</small>`:'')]),360)+'</details>':''));
+  return h; }
+function comConfExcel(){ const R=COM.conf; if(!R)return; const wb=XLSX.utils.book_new(), add=(n,c,l)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([c,...l]),n);
+  const r2=v=>v==null?null:Math.round(v*100)/100;
+  add('Ajustes',['Linha','NF','Parcela','Cliente','Vendedor','Venda','Ligada por','Valor recebido','Valor líquido','Regra no relatório','% no relatório','Comissão no relatório','Tabela pela regra','Data da proposta','% pela regra','Comissão pela regra','Diferença','Motivo'],
+    R.div.map(o=>[o.c.lin,o.c.nf,o.c.parc,o.c.cli,o.c.vend,comVenda(o.x),o.via,o.c.rec,o.c.liq,o.c.regra,o.c.pct,r2(o.comC),o.x.tabela,o.x.dtProp||'',o.pctE,r2(o.comE),o.dif,o.mot.concat(o.obs).join('; ')])
+    .concat(R.ger.div.map(o=>[o.c.lin,o.c.nf,o.c.parc,o.c.cli,o.c.vend,'','',o.c.rec,o.c.liq,o.c.regra,o.c.pct,r2(o.c.com),'','','','','',o.mot.join('; ')])));
+  add('A confirmar',['Linha','NF','Cliente','Vendedor','Venda','Data da venda','% no relatório','Comissão no relatório','% se tabela nova','Comissão se tabela nova','Motivo'],R.dub.map(o=>[o.c.lin,o.c.nf,o.c.cli,o.c.vend,comVenda(o.x),o.x.dt,o.c.pct,r2(o.comC),o.pctE,r2(o.comE),o.mot.join('; ')]));
+  add('De acordo',['Linha','NF','Parcela','Cliente','Vendedor','Venda','Ligada por','Tabela','%','Comissão','Observação'],R.ok.map(o=>[o.c.lin,o.c.nf,o.c.parc,o.c.cli,o.c.vend,comVenda(o.x),o.via,o.x.tabela,o.c.pct,r2(o.comC),o.obs.join('; ')]));
+  add('Não identificadas',['Linha','NF','Parcela','Cliente','Vendedor','Valor recebido','Regra','%','Comissão'],R.nao.map(o=>[o.c.lin,o.c.nf,o.c.parc,o.c.cli,o.c.vend,o.c.rec,o.c.regra,o.c.pct,o.c.com]));
+  add('Exceções',['Linha','NF','Cliente','Vendedor','Exceção','Detalhe','Valor recebido','Comissão'],R.exc.map(o=>[o.c.lin,o.c.nf,o.c.cli,o.c.vend,o.tipo,o.txt,o.c.rec,o.c.com]));
+  add('Resposta',['Texto'],comConfTexto(R).split('\n').map(l=>[l]));
+  baixarBlob(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array',compression:true})],{type:XLSX_MIME}),`Conferencia-comissoes-${comArq(R.aba||'relatorio')}.xlsx`); }
+/* tabela de consulta para o financeiro: regra, família e % de cada pedido/OS e de cada NF-e (uma linha por
+   chave e família). Para PROCV no relatório por recebimento. Exceções fora da política não entram. */
+function comTabelaFin(){ if(!COM.dados)return; const T=COM.dados.todas||[], fora=comFora(), corte=COM.dados.corte;
+  const dt=d=>d?fmtData(new Date(d+'T12:00')):'', L=[];
+  T.slice().sort((a,b)=>(b.dt||'').localeCompare(a.dt||'')).forEach(x=>{ const v=x.vend?vendedor(x.vend):'', sem=fora.has(v);
+    const fams=new Map(); (x.partes||[]).forEach(p=>{ const f=String(p.fam||'').slice(0,3); if(!fams.has(f))fams.set(f,p.pct); });
+    if(!fams.size)fams.set('',null);
+    const regra=x.tabela==='nova'?'Nova':'Anterior', base=x.tabela==='nova'?'Valor líquido':'Valor recebido';
+    const obs=[sem?'Sem comissão de vendedor':'',!x._ok?'Pendência: '+(x.motivo||''):'',x.dtPropFonte==='venda'?'Sem proposta no Ploomes: vale a data da venda':''].filter(Boolean).join('; ');
+    const chaves=[[x.tipo==='OS'?comVenda(x):String(x.ov),x.tipo==='OS'?'OS':'Pedido']].concat((x.nfs||[]).map(n=>[n,'NF-e']));
+    chaves.forEach(([k,tk])=>fams.forEach((pct,f)=>L.push([k,tk,comVenda(x),x.cli,v||x.vend||'',dt(x.dt),dt(x.dtProp),regra,base,f?+f:'',f,sem?0:pct,obs]))); });
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Chave (NF ou pedido)','Tipo da chave','Venda','Cliente','Vendedor','Data da venda','Data da proposta','Regra','Comissão sobre','Família','Família (código)','Comissão (%)','Observação'],...L]),'Por pedido e NF');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Como usar'],
+    ['Procure a NF do recebimento (ou o nº do pedido, quando ainda não há NF) na coluna "Chave". A linha diz a regra (Anterior ou Nova), sobre que valor calcular e o % da família.'],
+    ['Regra Anterior: comissão = valor recebido × %. Regra Nova: comissão = valor líquido (sem ICMS, PIS, COFINS e ISS) × %.'],
+    [`A regra Nova vale para ${((CFG.comissao||{}).novaPara||[]).join(', ')||'os vendedores PJ'} em vendas com PROPOSTA criada a partir de ${corte?dt(corte):'—'} — vale a data da proposta, não a do pedido.`],
+    ['Pedido com mais de uma família aparece em uma linha por família.'],
+    ['Nota de serviço (NFS-e) não vem do Omie: procure pela OS (ex.: "OS 2145").'],
+    [`Gerência: ${comNum(+(((CFG.comissao||{}).gerencial||{}).pct)||0,2)}% sobre todas as vendas. "% fixo" e agentes de negócio são exceções fora da política e não estão nesta tabela.`],
+    [`Gerado em ${fmtDH(new Date())} · dados de ${fmtDH(new Date(COM.dados.geradoEm))}`]]),'Leia-me');
+  baixarBlob(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array',compression:true})],{type:XLSX_MIME}),`Tabela-comissao-por-pedido-e-NF-${isoDiaSeguro()}.xlsx`); }
+const isoDiaSeguro=()=>comIso(new Date());
 /* ---------- relatórios: PDF geral, PDF por vendedor e Excel ---------- */
 function comLinhasDet(L){ return L.slice().sort(comOrd).map(x=>[comDt(x),comVenda(x),x.cli,comFamsF(x),comFamsP(x),fmtBRL(x.valor),fmtBRL(x.base),fmtBRL(x.com)]); }
 /* PDF desenhado em texto (jsPDF): nítido, pesquisável e leve — sem imagem da tela */
