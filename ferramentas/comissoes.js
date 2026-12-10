@@ -16,8 +16,8 @@
    - vendedor: o do Controle de Pedidos pela OV; na falta, o do Omie;
    - o que não fecha (sem vendedor, mais de um, família sem %) vai para PENDÊNCIAS, sem comissão;
    - gerencial (CFG.comissao.gerencial): % sobre todas as vendas — o painel separa (pacote.ger);
-   - datas de faturamento (dtFat, do Omie) e previsão de entrega (dtPrev): o painel estima quando a comissão
-     é paga (dia 15 do mês seguinte ao faturamento).
+   - parcelas da condição de pagamento (parc: vencimento e %), faturamento (dtFat) e previsão de entrega
+     (dtPrev): o painel estima quando a comissão é paga (dia 15 do mês seguinte ao vencimento de cada parcela).
    As tabelas de % ficam na configuração do painel (CFG.comissao.tabelas), não no código.
 
    Sigilo: o resultado é cifrado com a CHAVE PÚBLICA que o dono criou no painel (CFG.comissao.chave,
@@ -78,6 +78,11 @@ try { const i = html.indexOf('const VEND={'), fimTx = "return t.replace(/\\s+/g,
 } catch (e) { console.log('comissões: nomes de vendedor sem o dicionário do painel —', e.message); }
 const NOVA = new Set((CO.novaPara || []).map(n => vendC(n)));
 const temNova = v => !NOVA.size || NOVA.has(vendC(v));
+/* parcelas da condição de pagamento (Omie): [{dt:'aaaa-mm-dd', pct}] somando 100 */
+const parcelas = (L, fDt, fPct, fVal) => { const P = (L || []).map(x => ({ dt: dBR(fDt(x)), pct: +fPct(x) || 0, v: +fVal(x) || 0 })).filter(x => x.dt);
+  if (!P.length) return [];
+  let t = P.reduce((a, x) => a + x.pct, 0); if (!(t > 0)) { t = P.reduce((a, x) => a + x.v, 0); P.forEach(x => { x.pct = t > 0 ? x.v / t * 100 : 100 / P.length; }); t = 100; }
+  return P.map(x => ({ dt: x.dt, pct: Math.round(x.pct / t * 10000) / 100 })); };
 const IMP_EST = 11;   /* % de impostos de venda quando o Omie ainda não calculou (referência do e-mail de 02/09/26) */
 const NAO_VEND = /financeiro|via api|^api$|^admin/i;
 const r2 = v => Math.round(v * 100) / 100;
@@ -86,14 +91,14 @@ const r2 = v => Math.round(v * 100) / 100;
 const vendas = [];
 for (const p of peds) { const cab = p.cabecalho || {}, inf = p.infoCadastro || {};
   if (inf.cancelado === 'S' || cab.etapa === '00') continue;
-  vendas.push({ tipo: 'Pedido', ov: String(cab.numero_pedido || ''), dt: dBR(inf.dInc), dtFat: inf.faturado === 'S' ? dBR(inf.dFat) : null, dtPrev: dBR(cab.data_previsao), cliC: cab.codigo_cliente, codV: (p.informacoes_adicionais || {}).codVend,
+  vendas.push({ tipo: 'Pedido', ov: String(cab.numero_pedido || ''), parc: parcelas((p.lista_parcelas || {}).parcela, x => x.data_vencimento, x => x.percentual, x => x.valor), dt: dBR(inf.dInc), dtFat: inf.faturado === 'S' ? dBR(inf.dFat) : null, dtPrev: dBR(cab.data_previsao), cliC: cab.codigo_cliente, codV: (p.informacoes_adicionais || {}).codVend,
     imp: (T => { const m = +T.valor_mercadorias || 0, i = (+T.valor_icms || 0) + (+T.valor_pis || 0) + (+T.valor_cofins || 0) + (+T.valor_iss || 0); return m > 0 && i > 0 ? i / m * 100 : null; })(p.total_pedido || {}),
     itens: (p.det || []).map(x => ({ cod: (x.produto || {}).codigo || '', desc: (x.produto || {}).descricao || '', v: +(x.produto || {}).valor_total || 0 })).filter(x => x.v > 0) }); }
 for (const o of oss) { const cab = o.Cabecalho || {}, inf = o.InfoCadastro || {}, ad = o.InformacoesAdicionais || {};
   if (inf.cCancelada === 'S' || cab.cEtapa === '00') continue;
   const f = ad.cCodCateg === '1.01.03' ? '020' : '011';
   const iOS = (o.ServicosPrestados || []).reduce((t, x) => { const i = x.impostos || {}; return t + (+i.nValorISS || 0) + (+i.nValorPIS || 0) + (+i.nValorCOFINS || 0); }, 0);
-  vendas.push({ tipo: 'OS', ov: String(cab.cNumOS || ''), dt: dBR(inf.dDtInc), dtFat: inf.cFaturada === 'S' ? dBR(inf.dDtFat) : null, dtPrev: dBR(cab.dDtPrevisao), cliC: cab.nCodCli, codV: cab.nCodVend, imp: iOS > 0 && +cab.nValorTotal > 0 ? iOS / cab.nValorTotal * 100 : null,
+  vendas.push({ tipo: 'OS', ov: String(cab.cNumOS || ''), parc: parcelas(o.Parcelas, x => x.dDtVenc, x => x.nPercentual, x => x.nValor), dt: dBR(inf.dDtInc), dtFat: inf.cFaturada === 'S' ? dBR(inf.dDtFat) : null, dtPrev: dBR(cab.dDtPrevisao), cliC: cab.nCodCli, codV: cab.nCodVend, imp: iOS > 0 && +cab.nValorTotal > 0 ? iOS / cab.nValorTotal * 100 : null,
     itens: [{ cod: f + '-', desc: ((o.ServicosPrestados || [])[0] || {}).cDescServ || (f === '020' ? 'Locação' : 'Serviço'), v: +cab.nValorTotal || 0 }].filter(x => x.v > 0) }); }
 
 const linhas = [], pend = [], ger = [];
@@ -112,9 +117,9 @@ for (const s of vendas) {
   const qual = elegivel && dtProp && dtProp >= corte ? 'nova' : 'antiga', T = TAB[qual] || {};
   /* tabela nova: % sobre a venda LÍQUIDA (sem ICMS, PIS, COFINS, ISS); antiga: sobre o valor bruto */
   const liq = qual === 'nova', pImp = liq ? (s.imp != null ? s.imp : IMP_EST) : 0, impEst = liq && s.imp == null;
-  const base = { tipo: s.tipo, ov: s.ov, dt: s.dt, dtFat: s.dtFat, dtPrev: s.dtPrev, dtProp, dtPropFonte: dtPropL ? 'Ploomes' : 'venda', cli: nomeCli.get(String(s.cliC)) || '', vend, origemV, famPed: ct ? ct.fam : '', tabela: qual,
+  const base = { tipo: s.tipo, ov: s.ov, dt: s.dt, dtFat: s.dtFat, dtPrev: s.dtPrev, parc: s.parc, dtProp, dtPropFonte: dtPropL ? 'Ploomes' : 'venda', cli: nomeCli.get(String(s.cliC)) || '', vend, origemV, famPed: ct ? ct.fam : '', tabela: qual,
     sobre: liq ? 'líquido' : 'bruto', imp: liq ? r2(pImp) : null, impEst, valor };
-  ger.push({ tipo: s.tipo, ov: s.ov, dt: s.dt, dtFat: s.dtFat, dtPrev: s.dtPrev, cli: base.cli, vend, valor });   /* gerencial: toda venda */
+  ger.push({ tipo: s.tipo, ov: s.ov, dt: s.dt, dtFat: s.dtFat, dtPrev: s.dtPrev, parc: s.parc, cli: base.cli, vend, valor });   /* gerencial: toda venda */
   if (!vend) { pend.push(Object.assign(base, { motivo: 'Sem vendedor no Controle de Pedidos nem no Omie' })); continue; }
   if (vs.length > 1) { pend.push(Object.assign(base, { motivo: 'Mais de um vendedor na venda — definir a divisão da comissão' })); continue; }
   if (NAO_VEND.test(vend)) { pend.push(Object.assign(base, { motivo: `Vendedor "${vend}" no Omie não é um vendedor — corrigir no pedido` })); continue; }
