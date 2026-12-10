@@ -12153,7 +12153,7 @@ function montarGlossario(){ document.getElementById('glos-corpo').innerHTML=
    abre o pacote (AES-GCM). Aberto, fica só na memória desta aba ("Bloquear"
    ou recarregar fecha). A aba nunca entra em relatórios, e-mail ou apresentação.
    ===================================================================== */
-const COM={dados:null,mes:'',erro:'',abrindo:false};
+const COM={dados:null,mes:'',erro:'',abrindo:false,pgSel:''};
 const _b64=u=>{ let s=''; const b=new Uint8Array(u); for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000)); return btoa(s); };
 const _deb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const COM_ITER=600000;
@@ -12206,7 +12206,7 @@ async function comAbrir(ev){ if(ev)ev.preventDefault(); if(COM.abrindo)return;
     if(!COM.mes){ const ms=comMeses(); const ant=mesKey(new Date(HOJE.getFullYear(),HOJE.getMonth()-1,1)); COM.mes=ms.includes(ant)?ant:(ms[ms.length-1]||''); }
   }catch(e){ COM.erro=e&&e.message==='senha'?'Senha incorreta.':'Não consegui abrir os dados ('+(e&&e.message||'erro')+'). Se a senha foi recriada, espere a próxima atualização.'; console.warn(e); }
   finally{ COM.abrindo=false; render(); } }
-function comBloquear(){ COM.dados=null; COM.erro=''; render(); }
+function comBloquear(){ COM.dados=null; COM.erro=''; COM.pgSel=''; render(); }
 /* nomes unificados; analista comercial não comissiona — a venda vai para pendências.
    Quem tem comissão GERENCIAL (CFG.comissao.gerencial.nome) e quem está em CFG.comissao.semComissao
    não comissionam como vendedor: as vendas deles entram só na base gerencial. */
@@ -12244,6 +12244,20 @@ function comPagamentos(){ const D=COM.dados, g=(CFG.comissao||{}).gerencial, pg=
   D.linhas.forEach(x=>add(x,x.com,0));
   if(pg&&D.ger)D.ger.forEach(x=>add(x,0,Math.round(x.valor*pg)/100));
   return [...M.values()].sort((a,b)=>a.k.localeCompare(b.k)); }
+/* detalhe de um mês de pagamento: uma linha por venda (vendedor + gerencial juntos) */
+function comPgDetHtml(k){ if(!k||!COM.dados)return '';
+  const o=comPagamentos().find(x=>x.k===k); if(!o)return '';
+  const m=new Map(); o.itens.forEach(x=>{ const c=x.tipo+'|'+x.ov, y=m.get(c)||Object.assign({},x,{comV:0,comG:0,vendL:null}); y.comV+=x.comV; y.comG+=x.comG; if(x.comV||x.partes)y.vendL=x; m.set(c,y); });
+  const L=[...m.values()].sort((a,b)=>(b.comV+b.comG)-(a.comV+a.comG));
+  const tv=somar(L,x=>x.comV), tg=somar(L,x=>x.comG);
+  return `<div class="com-pg-det" style="margin-top:14px"><div class="pl-bar" style="justify-content:space-between"><b>Pagamento de ${fmtData(new Date(k+'-15T12:00'))} — referente ao faturamento de ${kMes(o.ref)} · ${fmtN(L.length)} venda(s) · ${fmtBRL(tv+tg)}</b>
+    <button class="mini" onclick="COM.pgSel='';document.getElementById('com-pg-det').innerHTML=''">Fechar</button></div>`
+    +tab([{t:'Venda'},{t:'Vendedor'},{t:'Cliente',f:1},{t:'Data da venda'},{t:'Faturada em / previsão'},{t:'Situação'},{t:'Tabela'},{t:'Família'},{t:'%',n:1},{t:'Valor da venda',n:1},{t:'Base',n:1},{t:'Comissão vendedor',n:1},{t:'Gerencial',n:1}],
+      L.map(x=>{ const v=x.vendL||{}; return [esc(comVenda(x)),(x.vendN?esc(nomeCurto(x.vendN)):x.vend?esc(nomeCurto(vendedor(x.vend)))+' <small>(sem comissão de vendedor)</small>':'—'),esc(x.cli),comDt(x),
+        x.pgto.fat?fmtData(new Date(x.pgto.fat+'T12:00'))+(x.pgto.sit==='prev'?' <small>(previsão)</small>':x.pgto.sit==='atras'?' <small>(previsão vencida)</small>':''):'—',
+        esc(COM_SIT[x.pgto.sit]),v.tabela?v.tabela+(v.sobre==='líquido'?` <small>líq.${v.impEst?'*':''}</small>`:''):'—',
+        v.partes?`<small>${esc(comFamsF(v))}</small>`:'—',v.partes?`<small>${esc(comFamsP(v))}</small>`:'—',fmtBRL(x.valor),v.partes?fmtBRL(v.base):'—',`<b>${fmtBRL(x.comV)}</b>`,fmtBRL(x.comG)]; })
+      .concat([['<b>Total</b>','','','','','','','','',`<b>${fmtBRL(somar(L,x=>x.valor))}</b>`,'',`<b>${fmtBRL(tv)}</b>`,`<b>${fmtBRL(tg)}</b>`]]),420)+'</div>'; }
 function comFiltrado(){ const D=COM.dados; return {L:D.linhas.filter(comNoMes),P:D.pend.filter(comNoMes),G:(D.ger||[]).filter(comNoMes)}; }
 /* comissão gerencial (config: CFG.comissao.gerencial = {nome, pct}): % sobre todas as vendas do período */
 function comGer(G){ const g=(CFG.comissao||{}).gerencial; if(!g||!g.nome||!(+g.pct>0)||!COM.dados||!COM.dados.ger)return null;
@@ -12302,7 +12316,7 @@ VISTA.comissoes=function(){
     const V=PG.filter(o=>o.k>=ini), tot=k=>somar(V,o=>o[k]);
     h+=sec('Pagamento da comissão por mês',`Paga todo dia <b>15</b>, referente ao que foi <b>faturado</b> no mês anterior (dia 01 ao 30/31). Faturada: data da NF no Omie. Ainda não faturada: previsão de entrega do Omie (vencida ou sem previsão conta no mês atual). Vendedores + gerencial. "Paga" é estimativa pela data: o painel não lê o pagamento.`,'com-pg');
     h+=card('','',`<div class="g g4 kpis-2">${kpi('Pago (12 meses)',fmtBRL(tot('pago')),'estimado pela regra do dia 15','neutro')}${kpi('Faturada, a pagar',fmtBRL(tot('apagar')),'já tem NF','lar')}${kpi('Prevista',fmtBRL(tot('prev')),'pela previsão de entrega','neutro')}${kpi('Próximo dia 15',fmtBRL((PG.find(o=>o.k>=hoje&&o.k+'-15'>=comIso(HOJE))||{vend:0,ger:0}).vend+(PG.find(o=>o.k>=hoje&&o.k+'-15'>=comIso(HOJE))||{vend:0,ger:0}).ger),(o=>o?fmtData(new Date(o.k+'-15T12:00')):'—')(PG.find(o=>o.k+'-15'>=comIso(HOJE))),'neutro')}</div>`
-      +graf('com-pg-mes')
+      +graf('com-pg-mes')+'<div class="nota">Clique numa coluna para ver as vendas (OVs/OS) que entram naquele pagamento.</div><div id="com-pg-det">'+comPgDetHtml(COM.pgSel)+'</div>'
       +tab([{t:'Pagamento em'},{t:'Referente ao faturamento de'},{t:'Vendedores',n:1},{t:'Gerencial',n:1},{t:'Total',n:1},{t:'Situação'}],
         V.map(o=>[fmtData(new Date(o.k+'-15T12:00')),kMes(o.ref),fmtBRL(o.vend),fmtBRL(o.ger),`<b>${fmtBRL(o.vend+o.ger)}</b>`,
           o.k+'-15'<=comIso(HOJE)?'Paga (estimado)':o.prev&&!o.apagar?'Prevista':o.prev?'Parte faturada, parte prevista':'Faturada, a pagar']),360));
@@ -12310,7 +12324,10 @@ VISTA.comissoes=function(){
       {label:'Pago (dia 15)',data:V.map(o=>o.pago),backgroundColor:'#7a7a7a',borderRadius:2,maxBarThickness:30,stack:'c'},
       {label:'Faturada, a pagar',data:V.map(o=>o.apagar),backgroundColor:'#FF6600',borderRadius:2,maxBarThickness:30,stack:'c'},
       {label:'Prevista pela entrega',data:V.map(o=>o.prev),backgroundColor:parcialCor('#FF6600'),borderRadius:2,maxBarThickness:30,stack:'c'}]},
-      options:{plugins:{legend:{display:true,labels:{boxWidth:10,boxHeight:10,usePointStyle:true,pointStyle:'rect'}}}}}); }
+      options:{onHover:(e,els)=>{ const t=e.native&&e.native.target; if(t)t.style.cursor=els&&els.length?'pointer':'default'; },
+        onClick:(e,els)=>{ if(!els||!els.length)return; const o=V[els[0].index]; if(!o)return; COM.pgSel=o.k;
+          const d=document.getElementById('com-pg-det'); if(d){ d.innerHTML=comPgDetHtml(o.k); d.scrollIntoView({behavior:'smooth',block:'nearest'}); } },
+        plugins:{legend:{display:true,labels:{boxWidth:10,boxHeight:10,usePointStyle:true,pointStyle:'rect'}}}}}); }
   h+=sec('Vendas comissionadas','Uma venda por linha (pedido de venda ou ordem de serviço). Família: código da família do item (vários itens = várias famílias, na mesma ordem do %); * = item sem família de venda no código, pela família do pedido (Controle de Pedidos). Tabela nova: % sobre a venda <b>líquida</b> (sem ICMS, PIS, COFINS e ISS do Omie; líq.* = impostos ainda não calculados no Omie, estimados em 11%). Proposta: 1ª proposta do negócio no Ploomes; † = venda sem negócio ligado no Ploomes, vale a data da venda.','com-det');
   h+=card('','',tab([{t:'Data'},{t:'Venda'},{t:'Vendedor'},{t:'Cliente',f:1},{t:'Proposta'},{t:'Faturada / prev.'},{t:'Tabela'},{t:'Família'},{t:'%',n:1},{t:'Valor da venda',n:1},{t:'Base',n:1},{t:'Comissão',n:1}],
     L.slice().sort((a,b)=>a.vendN.localeCompare(b.vendN)||comOrd(a,b)).map(x=>[comDt(x),esc(comVenda(x)),esc(nomeCurto(x.vendN)),esc(x.cli),x.dtProp?fmtData(new Date(x.dtProp+'T12:00'))+(x.dtPropFonte==='venda'?'<small>†</small>':''):'—',comFatTxt(x),x.tabela+(x.sobre==='líquido'?` <small>líq.${x.impEst?'*':''}</small>`:''),`<small>${esc(comFamsF(x))}</small>`,`<small>${esc(comFamsP(x))}</small>`,fmtBRL(x.valor),fmtBRL(x.base),`<b>${fmtBRL(x.com)}</b>`]),520));
