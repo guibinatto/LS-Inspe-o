@@ -12225,8 +12225,25 @@ function comMeses(){ const D=COM.dados; if(!D)return []; return [...new Set(D.li
 const comNoMes=x=>!COM.mes||(COM.mes.length===4?(x.dt||'').startsWith(COM.mes):(x.dt||'').slice(0,7)===COM.mes);
 const comRotMes=k=>!k?'todo o período':k.length===4?`ano de ${k}`:kMes(k);
 const comDt=x=>x.dt?fmtData(new Date(x.dt+'T12:00')):'';
+const comFatTxt=x=>x.dtFat?fmtData(new Date(x.dtFat+'T12:00')):x.dtPrev?`<small>prev. ${fmtData(new Date(x.dtPrev+'T12:00'))}</small>`:'—';
 const comVenda=x=>`${x.tipo||''} ${x.ov||''}`.trim();
 const comOrd=(a,b)=>(a.dt||'').localeCompare(b.dt||'')||comVenda(a).localeCompare(comVenda(b));
+/* quando a comissão é paga: dia 15 do mês seguinte ao FATURAMENTO (referente ao mês 01 a 30/31).
+   Faturada: data da NF no Omie. Não faturada: previsão de entrega do Omie; previsão vencida ou sem previsão
+   conta como faturamento no mês corrente. É estimativa: o painel não lê o pagamento de fato. */
+const comIso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+function comPagto(x){ const hoje=comIso(HOJE), mesHoje=hoje.slice(0,7);
+  let fat=x.dtFat||null, sit;
+  if(fat)sit='fat'; else { fat=x.dtPrev&&x.dtPrev.slice(0,7)>=mesHoje?x.dtPrev:hoje; sit=x.dtPrev&&x.dtPrev.slice(0,7)>=mesHoje?'prev':'atras'; }
+  const m=+fat.slice(5,7), y=+fat.slice(0,4), pg=`${m===12?y+1:y}-${String(m===12?1:m+1).padStart(2,'0')}-15`;
+  return {fat,mesFat:fat.slice(0,7),pg,mesPg:pg.slice(0,7),sit:sit==='fat'?(pg<=hoje?'pago':'apagar'):sit}; }
+const COM_SIT={pago:'Paga (dia 15, estimado)',apagar:'Faturada, a pagar',prev:'Prevista pela entrega',atras:'Entrega atrasada (conta no mês atual)'};
+function comPagamentos(){ const D=COM.dados, g=(CFG.comissao||{}).gerencial, pg=g&&+g.pct>0?+g.pct:0, M=new Map();
+  const add=(x,vend,ger)=>{ const p=comPagto(x), o=M.get(p.mesPg)||{k:p.mesPg,ref:p.mesFat,pago:0,apagar:0,prev:0,vend:0,ger:0,itens:[]};
+    const k=p.sit==='atras'?'prev':p.sit; o[k]+=vend+ger; o.vend+=vend; o.ger+=ger; o.itens.push(Object.assign({},x,{pgto:p,comV:vend,comG:ger})); M.set(p.mesPg,o); };
+  D.linhas.forEach(x=>add(x,x.com,0));
+  if(pg&&D.ger)D.ger.forEach(x=>add(x,0,Math.round(x.valor*pg)/100));
+  return [...M.values()].sort((a,b)=>a.k.localeCompare(b.k)); }
 function comFiltrado(){ const D=COM.dados; return {L:D.linhas.filter(comNoMes),P:D.pend.filter(comNoMes),G:(D.ger||[]).filter(comNoMes)}; }
 /* comissão gerencial (config: CFG.comissao.gerencial = {nome, pct}): % sobre todas as vendas do período */
 function comGer(G){ const g=(CFG.comissao||{}).gerencial; if(!g||!g.nome||!(+g.pct>0)||!COM.dados||!COM.dados.ger)return null;
@@ -12235,7 +12252,7 @@ function comPorVend(L){ const g=new Map();
   L.forEach(x=>{ const o=g.get(x.vendN)||{k:x.vendN,n:0,valor:0,base:0,com:0,itens:[]}; o.n++; o.valor+=x.valor; o.base+=x.base; o.com+=x.com; o.itens.push(x); g.set(x.vendN,o); });
   return [...g.values()].sort((a,b)=>b.com-a.com); }
 const comNum=(v,c)=>v==null||isNaN(v)?'—':Number(v).toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:c==null?2:c});
-const comFamsL=x=>{ const m=new Map(); (x.partes||[]).forEach(p=>{ const f=p.fam?p.fam+(p.pelaOV?'*':''):(p.cod||'?'); if(!m.has(f))m.set(f,p.fam&&p.pct!=null?comNum(p.pct,1)+'%':'s/ %'); }); return [...m]; };
+const comFamsL=x=>{ const m=new Map(); (x.partes||[]).forEach(p=>{ const f=p.fam?p.fam+(p.pelaOV?'*':''):(p.cod||'?'); if(!m.has(f))m.set(f,p.fam&&p.pct!=null?comNum(p.pct,2)+'%':'s/ %'); }); return [...m]; };
 const comFamsF=x=>comFamsL(x).map(e=>e[0]).join(' · '), comFamsP=x=>comFamsL(x).map(e=>e[1]).join(' · ');
 function comTabelaPct(){ const T=(CFG.comissao||{}).tabelas||{}, corte=(CFG.comissao||{}).corte;
   if(!T.antiga&&!T.nova)return '<div class="nota">Tabela de % por família ainda não configurada.</div>';
@@ -12243,8 +12260,8 @@ function comTabelaPct(){ const T=(CFG.comissao||{}).tabelas||{}, corte=(CFG.comi
   const by=q=>Object.fromEntries((T[q]||[]).map(t=>[t.cod,t]));
   const A=by('antiga'), N=by('nova');
   return tab([{t:'Código'},{t:'Família (tabela antiga)',f:1},{t:'% antiga',n:1},{t:'Família (tabela nova)',f:1},{t:'% nova',n:1}],
-    cods.map(c=>[c+'-…',A[c]?`${esc(A[c].abrev)} — ${esc(A[c].desc)}`:'—',A[c]?comNum(A[c].pct,1)+'%':'—',N[c]?`${esc(N[c].abrev)} — ${esc(N[c].desc)}`:'—',N[c]?comNum(N[c].pct,1)+'%':'—']))
-    +`<div class="nota">${corte?`Tabela nova para vendas a partir de <b>${fmtData(new Date(corte+'T12:00'))}</b>; antes disso, a antiga.`:'<b>Data de início da tabela nova ainda não definida</b>: todas as vendas estão pela tabela antiga.'}</div>`; }
+    cods.map(c=>[c+'-…',A[c]?`${esc(A[c].abrev)} — ${esc(A[c].desc)}`:'—',A[c]?comNum(A[c].pct,2)+'%':'—',N[c]?`${esc(N[c].abrev)} — ${esc(N[c].desc)}`:'—',N[c]?comNum(N[c].pct,2)+'%':'—']))
+    +`<div class="nota">${corte?`Tabela nova (sobre a venda <b>líquida</b>) para <b>propostas criadas a partir de ${fmtData(new Date(corte+'T12:00'))}</b> (data da 1ª proposta do negócio no Ploomes ligado à venda)${(CFG.comissao||{}).novaPara&&CFG.comissao.novaPara.length?`, só para ${esc(CFG.comissao.novaPara.join(', '))}`:''}. Antes disso, e para os demais, a antiga (sobre o bruto). Regra combinada com o financeiro em 29/09/2026.`:'<b>Data de início da tabela nova ainda não definida</b>: todas as vendas estão pela tabela antiga.'}</div>`; }
 VISTA.comissoes=function(){
   const C=CFG.comissao||{}, X=CFG.comissaoCifra;
   const topo=sec('Comissões dos vendedores','Comissão <b>por venda</b>: para cada pedido de venda e ordem de serviço do Omie, o vendedor, a família e o % de cada item e a comissão que a venda gera. O pagamento ao vendedor segue a regra do financeiro. Analistas comerciais não comissionam. Esta aba é protegida por senha e nunca entra em relatórios, e-mails ou apresentações do painel.','com-topo');
@@ -12281,9 +12298,22 @@ VISTA.comissoes=function(){
   if(GR){ h+=sec(`Comissão gerencial — ${esc(GR.nome)}`,`${comNum(GR.pct,2)}% sobre <b>todas</b> as vendas do período (pedidos e ordens de serviço), de qualquer vendedor, inclusive as dele e as que estão em pendência. ${esc(nomeCurto(GR.nome))} não comissiona como vendedor.`,'com-ger');
     h+=card('','',`<div class="g g4 kpis-2">${kpi('Vendas do período',fmtBRL(GR.valor),`${fmtN(GR.n)} venda(s)`,'neutro')}${kpi('Percentual',comNum(GR.pct,2)+'%','gerencial','neutro')}${kpi('Comissão gerencial',fmtBRL(GR.com),comRotMes(COM.mes),'lar')}${kpi('Total de comissões',fmtBRL(tc+GR.com),'vendedores + gerencial','neutro')}</div>
       <div class="pl-bar"><button class="mini" onclick="comPDFGer()">PDF gerencial</button></div>`); }
-  h+=sec('Vendas comissionadas','Uma venda por linha (pedido de venda ou ordem de serviço). Família: código da família do item (vários itens = várias famílias, na mesma ordem do %); * = item sem família de venda no código, pela família do pedido (Controle de Pedidos).','com-det');
-  h+=card('','',tab([{t:'Data'},{t:'Venda'},{t:'Vendedor'},{t:'Cliente',f:1},{t:'Tabela'},{t:'Família'},{t:'%',n:1},{t:'Valor da venda',n:1},{t:'Base',n:1},{t:'Comissão',n:1}],
-    L.slice().sort((a,b)=>a.vendN.localeCompare(b.vendN)||comOrd(a,b)).map(x=>[comDt(x),esc(comVenda(x)),esc(nomeCurto(x.vendN)),esc(x.cli),x.tabela,`<small>${esc(comFamsF(x))}</small>`,`<small>${esc(comFamsP(x))}</small>`,fmtBRL(x.valor),fmtBRL(x.base),`<b>${fmtBRL(x.com)}</b>`]),520));
+  { const PG=comPagamentos(), hoje=comIso(HOJE).slice(0,7), ini=mesKey(new Date(HOJE.getFullYear(),HOJE.getMonth()-11,1));
+    const V=PG.filter(o=>o.k>=ini), tot=k=>somar(V,o=>o[k]);
+    h+=sec('Pagamento da comissão por mês',`Paga todo dia <b>15</b>, referente ao que foi <b>faturado</b> no mês anterior (dia 01 ao 30/31). Faturada: data da NF no Omie. Ainda não faturada: previsão de entrega do Omie (vencida ou sem previsão conta no mês atual). Vendedores + gerencial. "Paga" é estimativa pela data: o painel não lê o pagamento.`,'com-pg');
+    h+=card('','',`<div class="g g4 kpis-2">${kpi('Pago (12 meses)',fmtBRL(tot('pago')),'estimado pela regra do dia 15','neutro')}${kpi('Faturada, a pagar',fmtBRL(tot('apagar')),'já tem NF','lar')}${kpi('Prevista',fmtBRL(tot('prev')),'pela previsão de entrega','neutro')}${kpi('Próximo dia 15',fmtBRL((PG.find(o=>o.k>=hoje&&o.k+'-15'>=comIso(HOJE))||{vend:0,ger:0}).vend+(PG.find(o=>o.k>=hoje&&o.k+'-15'>=comIso(HOJE))||{vend:0,ger:0}).ger),(o=>o?fmtData(new Date(o.k+'-15T12:00')):'—')(PG.find(o=>o.k+'-15'>=comIso(HOJE))),'neutro')}</div>`
+      +graf('com-pg-mes')
+      +tab([{t:'Pagamento em'},{t:'Referente ao faturamento de'},{t:'Vendedores',n:1},{t:'Gerencial',n:1},{t:'Total',n:1},{t:'Situação'}],
+        V.map(o=>[fmtData(new Date(o.k+'-15T12:00')),kMes(o.ref),fmtBRL(o.vend),fmtBRL(o.ger),`<b>${fmtBRL(o.vend+o.ger)}</b>`,
+          o.k+'-15'<=comIso(HOJE)?'Paga (estimado)':o.prev&&!o.apagar?'Prevista':o.prev?'Parte faturada, parte prevista':'Faturada, a pagar']),360));
+    agendar('com-pg-mes',{type:'bar',data:{labels:V.map(o=>kMes(o.k)),datasets:[
+      {label:'Pago (dia 15)',data:V.map(o=>o.pago),backgroundColor:'#7a7a7a',borderRadius:2,maxBarThickness:30,stack:'c'},
+      {label:'Faturada, a pagar',data:V.map(o=>o.apagar),backgroundColor:'#FF6600',borderRadius:2,maxBarThickness:30,stack:'c'},
+      {label:'Prevista pela entrega',data:V.map(o=>o.prev),backgroundColor:parcialCor('#FF6600'),borderRadius:2,maxBarThickness:30,stack:'c'}]},
+      options:{plugins:{legend:{display:true,labels:{boxWidth:10,boxHeight:10,usePointStyle:true,pointStyle:'rect'}}}}}); }
+  h+=sec('Vendas comissionadas','Uma venda por linha (pedido de venda ou ordem de serviço). Família: código da família do item (vários itens = várias famílias, na mesma ordem do %); * = item sem família de venda no código, pela família do pedido (Controle de Pedidos). Tabela nova: % sobre a venda <b>líquida</b> (sem ICMS, PIS, COFINS e ISS do Omie; líq.* = impostos ainda não calculados no Omie, estimados em 11%). Proposta: 1ª proposta do negócio no Ploomes; † = venda sem negócio ligado no Ploomes, vale a data da venda.','com-det');
+  h+=card('','',tab([{t:'Data'},{t:'Venda'},{t:'Vendedor'},{t:'Cliente',f:1},{t:'Proposta'},{t:'Faturada / prev.'},{t:'Tabela'},{t:'Família'},{t:'%',n:1},{t:'Valor da venda',n:1},{t:'Base',n:1},{t:'Comissão',n:1}],
+    L.slice().sort((a,b)=>a.vendN.localeCompare(b.vendN)||comOrd(a,b)).map(x=>[comDt(x),esc(comVenda(x)),esc(nomeCurto(x.vendN)),esc(x.cli),x.dtProp?fmtData(new Date(x.dtProp+'T12:00'))+(x.dtPropFonte==='venda'?'<small>†</small>':''):'—',comFatTxt(x),x.tabela+(x.sobre==='líquido'?` <small>líq.${x.impEst?'*':''}</small>`:''),`<small>${esc(comFamsF(x))}</small>`,`<small>${esc(comFamsP(x))}</small>`,fmtBRL(x.valor),fmtBRL(x.base),`<b>${fmtBRL(x.com)}</b>`]),520));
   h+=sec('Pendências — venda sem comissão calculada','Corrigir o cadastro no Omie/Controle de Pedidos (entra sozinho na próxima atualização) ou decidir à parte.','com-pend');
   h+=card('','',tab([{t:'Data'},{t:'Venda'},{t:'Cliente',f:1},{t:'Vendedor'},{t:'Valor',n:1},{t:'Motivo',f:1}],
     P.slice().sort(comOrd).map(x=>[comDt(x)||'—',esc(comVenda(x)),esc(x.cli),esc(x.vendN||x.vend||'—'),fmtBRL(x.valor),esc(x.motivo)]),420));
@@ -12291,7 +12321,7 @@ VISTA.comissoes=function(){
   if(NUVEM.ok)h+=`<div class="pl-bar"><button class="btn sec" onclick="comDefinirCorte()">Data de início da tabela nova</button><button class="btn sec" onclick="comTrocarSenha()">Trocar senha</button></div>`;
   return h; };
 function comDefinirCorte(){ const C=CFG.comissao||{};
-  formModal('Data de início da tabela nova',[{k:'d',rot:'Vendas a partir de',tipo:'date',v:C.corte||'',ajuda:'Vendas antes dessa data seguem a tabela antiga. Vale a partir da próxima atualização do painel.'}],fd=>{
+  formModal('Data de início da tabela nova',[{k:'d',rot:'Propostas criadas a partir de',tipo:'date',v:C.corte||'',ajuda:'Propostas (1ª revisão no Ploomes) antes dessa data seguem a tabela antiga. Vale a partir da próxima atualização do painel.'}],fd=>{
     CFG.comissao=Object.assign({},C,{corte:String(fd.d||'')||null}); render(); nuvemGravar(false); aviso('Data salva. O cálculo muda na próxima atualização (↻).',7000); },'Salvar'); }
 
 /* ---------- relatórios: PDF geral, PDF por vendedor e Excel ---------- */
@@ -12378,8 +12408,8 @@ async function comPDFVend(k){ if(!COM.dados)return; try{ await _libsPDF(); const
   catch(e){ aviso('Não consegui gerar o PDF ('+(e&&e.message||'erro')+').'); } }
 function comExcel(){ if(!COM.dados)return; const {L,P,G}=comFiltrado(), V=comPorVend(L), GR=comGer(G), wb=XLSX.utils.book_new();
   const add=(n,cab,rows)=>{ const ws=XLSX.utils.aoa_to_sheet([cab,...rows]); ws['!cols']=cab.map(()=>({wch:16})); XLSX.utils.book_append_sheet(wb,ws,n.slice(0,31)); };
-  const det=x=>[x.dt,x.tipo,x.ov,x.vendN,x.cli,x.tabela,comFamsF(x),comFamsP(x),x.valor,x.base,x.com];
-  const cabD=['Data da venda','Tipo','Número','Vendedor','Cliente','Tabela','Família','%','Valor da venda','Base','Comissão'];
+  const det=x=>[x.dt,x.tipo,x.ov,x.vendN,x.cli,x.dtProp?(x.dtProp+(x.dtPropFonte==='venda'?' (data da venda)':'')):'',x.dtFat||'',x.dtPrev||'',x.tabela,x.sobre||'bruto',x.imp!=null?x.imp+(x.impEst?' (estimado)':''):'',comFamsF(x),comFamsP(x),x.valor,x.base,x.com];
+  const cabD=['Data da venda','Tipo','Número','Vendedor','Cliente','Data da proposta','Faturada em','Previsão de entrega','Tabela','Sobre','Impostos %','Família','%','Valor da venda','Base','Comissão'];
   add('Geral',['Vendedor','Vendas','Valor vendido','Base','Comissão'],V.map(v=>[v.k,v.n,v.valor,v.base,v.com]).concat([['Total vendedores',L.length,somar(L,x=>x.valor),somar(L,x=>x.base),somar(L,x=>x.com)]])
     .concat(GR?[[`Gerencial — ${GR.nome} (${GR.pct}% sobre todas as vendas)`,GR.n,GR.valor,GR.valor,GR.com],['Total de comissões','','','',somar(L,x=>x.com)+GR.com]]:[]));
   add('Vendas',cabD,L.map(det));
@@ -12387,13 +12417,18 @@ function comExcel(){ if(!COM.dados)return; const {L,P,G}=comFiltrado(), V=comPor
     L.flatMap(x=>(x.partes||[]).map(p=>[x.dt,x.tipo,x.ov,x.vendN,p.cod,p.desc,p.fam,p.pelaOV?'sim':'',p.pct,p.base,p.com])));
   if(GR)add('Gerencial',['Data da venda','Tipo','Número','Cliente','Vendedor','Valor da venda','%','Comissão gerencial'],
     GR.itens.map(x=>[x.dt,x.tipo,x.ov,x.cli,x.vend?vendedor(x.vend):'',x.valor,GR.pct,Math.round(x.valor*GR.pct)/100]).concat([['Total','','','','',GR.valor,GR.pct,GR.com]]));
-  const usados=new Set(['Geral','Vendas','Itens','Pendências','Gerencial','Leia-me']);
+  const usados=new Set(['Geral','Vendas','Itens','Pendências','Gerencial','Leia-me','Pagamentos','Pagamentos por venda']);
   V.forEach(v=>{ let n=comArq(nomeCurto(v.k)).slice(0,28)||'Vendedor', i=2; while(usados.has(n))n=n.slice(0,26)+'-'+(i++); usados.add(n);
-    add(n,cabD,v.itens.map(det).concat([['Total','','','','','','','',v.valor,v.base,v.com]])); });
+    add(n,cabD,v.itens.map(det).concat([['Total','','','','','','','','','','','','',v.valor,v.base,v.com]])); });
+  { const PG=comPagamentos(); add('Pagamentos',['Pagamento em','Referente ao faturamento de','Vendedores','Gerencial','Total','Pago (estimado)','Faturada, a pagar','Prevista'],PG.map(o=>[o.k+'-15',o.ref,o.vend,o.ger,o.vend+o.ger,o.pago,o.apagar,o.prev]));
+    add('Pagamentos por venda',['Pagamento em','Faturada em / previsão','Situação','Data da venda','Tipo','Número','Vendedor','Cliente','Comissão vendedor','Comissão gerencial'],
+      PG.flatMap(o=>o.itens.map(x=>[x.pgto.pg,x.pgto.fat,COM_SIT[x.pgto.sit],x.dt,x.tipo,x.ov,x.vendN||(x.vend?vendedor(x.vend):''),x.cli,x.comV,x.comG]))); usados.add('Pagamentos'); usados.add('Pagamentos por venda'); }
   add('Pendências',['Data da venda','Tipo','Número','Cliente','Vendedor','Valor','Motivo'],P.map(x=>[x.dt,x.tipo,x.ov,x.cli,x.vendN||x.vend,x.valor,x.motivo]));
   add('Leia-me',['Item','Descrição'],[['Período',comRotMes(COM.mes)],['Gerado em',fmtDH(new Date())],['Dados de',fmtDH(new Date(COM.dados.geradoEm))],
     ['Regra','Comissão por venda: pedidos de venda e ordens de serviço do Omie (não cancelados), pela data de inclusão. % da família pelo código do item; item sem família de venda usa a família do pedido no Controle de Pedidos; OS = serviço (011) ou locação (020).'],
-    ['Tabela',COM.dados.corte?`Nova para vendas a partir de ${COM.dados.corte}; antes, a antiga.`:'Antiga (data de início da nova não definida).'],
+    ['Pagamento','Dia 15, referente ao faturado no mês anterior (01 a 30/31). Faturada: data da NF no Omie; não faturada: previsão de entrega do Omie (vencida conta no mês atual). Pago = estimativa pela data.'],
+    ['Base','Tabela nova: % sobre a venda líquida (sem ICMS, PIS, COFINS e ISS calculados no Omie; sem cálculo, 11% estimado). Tabela antiga: sobre o valor bruto.'],
+    ['Tabela',COM.dados.corte?`Nova para propostas criadas a partir de ${COM.dados.corte} (1ª proposta do negócio no Ploomes)${(CFG.comissao||{}).novaPara?', só para '+CFG.comissao.novaPara.join(', '):''}; antes, e para os demais, a antiga.`:'Antiga (data de início da nova não definida).'],
     ['Analistas','Analistas comerciais não comissionam; venda com analista como vendedor vai para Pendências.'],
     ['Pendências','Não entram nos totais dos vendedores: o financeiro decide.'],
     ...(GR?[['Gerencial',`${GR.nome}: ${GR.pct}% sobre todas as vendas do período, inclusive as dele e as em pendência; não comissiona como vendedor.`]]:[])]);

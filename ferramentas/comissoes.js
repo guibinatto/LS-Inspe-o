@@ -9,10 +9,15 @@
    - venda = pedido de venda (produto) ou OS (serviço/locação), não cancelados, pela data de inclusão;
    - cada item paga o % da sua FAMÍLIA (3 primeiros dígitos do código: 004-… = CMB); item sem família de
      venda no código usa a família do pedido no Controle de Pedidos; OS = família 011 (serviço) ou 020 (locação);
-   - tabela: a antiga para vendas antes de CFG.comissao.corte, a nova a partir dela (sem data, a antiga);
+   - tabela: a nova (CFG.comissao.tabelas.nova) só para os vendedores de CFG.comissao.novaPara com PROPOSTA
+     criada a partir de CFG.comissao.corte (data da 1ª proposta do negócio no Ploomes ligado à venda; sem ligação, a data da venda); o resto
+     segue a antiga. A nova é sobre a venda LÍQUIDA (sem ICMS/PIS/COFINS/ISS do Omie; sem cálculo, 11%), a antiga
+     sobre o bruto;
    - vendedor: o do Controle de Pedidos pela OV; na falta, o do Omie;
    - o que não fecha (sem vendedor, mais de um, família sem %) vai para PENDÊNCIAS, sem comissão;
-   - gerencial (CFG.comissao.gerencial): % sobre todas as vendas — o painel separa (pacote.ger).
+   - gerencial (CFG.comissao.gerencial): % sobre todas as vendas — o painel separa (pacote.ger);
+   - datas de faturamento (dtFat, do Omie) e previsão de entrega (dtPrev): o painel estima quando a comissão
+     é paga (dia 15 do mês seguinte ao faturamento).
    As tabelas de % ficam na configuração do painel (CFG.comissao.tabelas), não no código.
 
    Sigilo: o resultado é cifrado com a CHAVE PÚBLICA que o dono criou no painel (CFG.comissao.chave,
@@ -43,11 +48,37 @@ for (const t of TABL.nova || []) if (t.abrev) ABREV[t.abrev] = t.cod;   /* a sig
 const fam = cod => { const m = String(cod || '').match(/^(\d{3})-/); return m && (TAB.nova[m[1]] != null || TAB.antiga[m[1]] != null) ? m[1] : null; };
 /* Controle de Pedidos (no painel): vendedor responsável e família do pedido, pela OV */
 const CTRL = new Map();
-try { const md = html.match(/<script id="seed-dados"[^>]*>([\s\S]*?)<\/script>/), M = md && md[1].trim() ? JSON.parse(md[1]) : {}, P = M.pedidos || { cols: [], rows: [] };
+let SEED = {};
+try { const md = html.match(/<script id="seed-dados"[^>]*>([\s\S]*?)<\/script>/), M = SEED = md && md[1].trim() ? JSON.parse(md[1]) : {}, P = M.pedidos || { cols: [], rows: [] };
   const ix = c => P.cols.indexOf(c), iO = ix('OV'), iF = ix('FAMILIA'), iV = ix('Vendedor');
   for (const r of P.rows || []) { const ov = String(r[iO] || '').trim(); if (!ov) continue;
     let v = r[iV]; try { v = JSON.parse(v); } catch (e) {} v = (Array.isArray(v) ? v : [v]).filter(Boolean).map(x => String(x).trim());
     CTRL.set(ov, { fam: String(r[iF] || '').trim(), vend: v }); } } catch (e) { console.log('comissões: Controle de Pedidos ilegível —', e.message); }
+/* Data da PROPOSTA de cada venda (regra de 29/09/26: o corte da tabela nova vale para propostas criadas a
+   partir de CFG.comissao.corte, não para o pedido). Venda do Omie → venda do Ploomes (nº do pedido/OS) →
+   negócio → primeira revisão da proposta (data de criação); sem proposta, a criação do negócio. */
+const tabObj = B => (B && B.cols ? B.rows.map(r => Object.fromEntries(B.cols.map((c, i) => [c, r[i]]))) : []);
+const PROP = new Map();
+try { const ng = new Map(tabObj(SEED.negocios).map(n => [String(n.Id), n])), pc = new Map();
+  for (const x of tabObj(SEED.propCab)) { const k = String(x['Código'] || ''), d = x['Data da criação'] || x.Data; if (k && d && (!pc.has(k) || d < pc.get(k))) pc.set(k, d); }
+  const porNum = new Map(); for (const n of ng.values()) { const k = String(n['Número do pedido'] || '').trim(); if (k) porNum.set(k, n); }
+  const liga = (k, v) => { const n = v && v['Id do Negócio'] ? ng.get(String(v['Id do Negócio'])) : porNum.get(k); if (!n) return;
+    const d = pc.get(String(n['Código da Proposta'] || '')) || n['Data de criação']; if (d) PROP.set(k, String(d).slice(0, 10)); };
+  for (const v of tabObj(SEED.vendasOmie)) { const p = String(v['Número Venda de Produto (Omie)'] || '').trim(), o = String(v['Número Ordem de Serviço (Omie)'] || '').trim();
+    if (p) liga(p, v); if (o) liga('OS' + o, v); }
+  for (const k of porNum.keys()) if (!PROP.has(k)) liga(k, null);
+} catch (e) { console.log('comissões: propostas do Ploomes ilegíveis —', e.message); }
+/* a quem vale a tabela nova (vendedores PJ) — CFG.comissao.novaPara; sem lista, vale para todos.
+   Os nomes passam pelo mesmo dicionário do painel (VEND/vendedor()): "Fábio Elias" = "Fábio Dalagnolo". */
+let vendC = v => String(v || '').trim();
+try { const i = html.indexOf('const VEND={'), fimTx = "return t.replace(/\\s+/g,' '); }", f = html.indexOf(fimTx, i);
+  if (i < 0 || f < 0) throw new Error('dicionário de vendedores não encontrado');
+  const norm = s => (s == null ? '' : String(s)).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9%]+/g, ' ').trim();
+  vendC = new Function('norm', html.slice(i, f + fimTx.length) + '\nreturn vendedor;')(norm);
+} catch (e) { console.log('comissões: nomes de vendedor sem o dicionário do painel —', e.message); }
+const NOVA = new Set((CO.novaPara || []).map(n => vendC(n)));
+const temNova = v => !NOVA.size || NOVA.has(vendC(v));
+const IMP_EST = 11;   /* % de impostos de venda quando o Omie ainda não calculou (referência do e-mail de 02/09/26) */
 const NAO_VEND = /financeiro|via api|^api$|^admin/i;
 const r2 = v => Math.round(v * 100) / 100;
 
@@ -55,12 +86,14 @@ const r2 = v => Math.round(v * 100) / 100;
 const vendas = [];
 for (const p of peds) { const cab = p.cabecalho || {}, inf = p.infoCadastro || {};
   if (inf.cancelado === 'S' || cab.etapa === '00') continue;
-  vendas.push({ tipo: 'Pedido', ov: String(cab.numero_pedido || ''), dt: dBR(inf.dInc), cliC: cab.codigo_cliente, codV: (p.informacoes_adicionais || {}).codVend,
+  vendas.push({ tipo: 'Pedido', ov: String(cab.numero_pedido || ''), dt: dBR(inf.dInc), dtFat: inf.faturado === 'S' ? dBR(inf.dFat) : null, dtPrev: dBR(cab.data_previsao), cliC: cab.codigo_cliente, codV: (p.informacoes_adicionais || {}).codVend,
+    imp: (T => { const m = +T.valor_mercadorias || 0, i = (+T.valor_icms || 0) + (+T.valor_pis || 0) + (+T.valor_cofins || 0) + (+T.valor_iss || 0); return m > 0 && i > 0 ? i / m * 100 : null; })(p.total_pedido || {}),
     itens: (p.det || []).map(x => ({ cod: (x.produto || {}).codigo || '', desc: (x.produto || {}).descricao || '', v: +(x.produto || {}).valor_total || 0 })).filter(x => x.v > 0) }); }
 for (const o of oss) { const cab = o.Cabecalho || {}, inf = o.InfoCadastro || {}, ad = o.InformacoesAdicionais || {};
   if (inf.cCancelada === 'S' || cab.cEtapa === '00') continue;
   const f = ad.cCodCateg === '1.01.03' ? '020' : '011';
-  vendas.push({ tipo: 'OS', ov: String(cab.cNumOS || ''), dt: dBR(inf.dDtInc), cliC: cab.nCodCli, codV: cab.nCodVend,
+  const iOS = (o.ServicosPrestados || []).reduce((t, x) => { const i = x.impostos || {}; return t + (+i.nValorISS || 0) + (+i.nValorPIS || 0) + (+i.nValorCOFINS || 0); }, 0);
+  vendas.push({ tipo: 'OS', ov: String(cab.cNumOS || ''), dt: dBR(inf.dDtInc), dtFat: inf.cFaturada === 'S' ? dBR(inf.dDtFat) : null, dtPrev: dBR(cab.dDtPrevisao), cliC: cab.nCodCli, codV: cab.nCodVend, imp: iOS > 0 && +cab.nValorTotal > 0 ? iOS / cab.nValorTotal * 100 : null,
     itens: [{ cod: f + '-', desc: ((o.ServicosPrestados || [])[0] || {}).cDescServ || (f === '020' ? 'Locação' : 'Serviço'), v: +cab.nValorTotal || 0 }].filter(x => x.v > 0) }); }
 
 const linhas = [], pend = [], ger = [];
@@ -73,13 +106,19 @@ for (const s of vendas) {
   const vs = ct && ct.vend.length ? ct.vend : (vOmie ? (/^\S+ e \S+$/i.test(vOmie) ? vOmie.split(/ e /i) : [vOmie]) : []);
   const vend = vs.join(' e '), origemV = ct && ct.vend.length ? 'Controle de Pedidos' : 'Omie';
   const famPed = ct && ct.fam ? ABREV[ct.fam.toUpperCase()] || null : null;
-  const qual = corte && s.dt >= corte ? 'nova' : 'antiga', T = TAB[qual] || {};
-  const base = { tipo: s.tipo, ov: s.ov, dt: s.dt, cli: nomeCli.get(String(s.cliC)) || '', vend, origemV, famPed: ct ? ct.fam : '', tabela: qual, valor };
-  ger.push({ tipo: s.tipo, ov: s.ov, dt: s.dt, cli: base.cli, vend, valor });   /* gerencial: toda venda */
+  /* tabela: a nova só para quem está em novaPara, com PROPOSTA criada a partir do corte; venda anterior ao corte é sempre antiga */
+  /* sem proposta ligada no Ploomes, vale a data da própria venda (marcado em dtPropFonte) */
+  const dtPropL = PROP.get(s.tipo === 'OS' ? 'OS' + s.ov : s.ov) || null, dtProp = dtPropL || s.dt, elegivel = !!corte && temNova(vend) && s.dt >= corte;
+  const qual = elegivel && dtProp && dtProp >= corte ? 'nova' : 'antiga', T = TAB[qual] || {};
+  /* tabela nova: % sobre a venda LÍQUIDA (sem ICMS, PIS, COFINS, ISS); antiga: sobre o valor bruto */
+  const liq = qual === 'nova', pImp = liq ? (s.imp != null ? s.imp : IMP_EST) : 0, impEst = liq && s.imp == null;
+  const base = { tipo: s.tipo, ov: s.ov, dt: s.dt, dtFat: s.dtFat, dtPrev: s.dtPrev, dtProp, dtPropFonte: dtPropL ? 'Ploomes' : 'venda', cli: nomeCli.get(String(s.cliC)) || '', vend, origemV, famPed: ct ? ct.fam : '', tabela: qual,
+    sobre: liq ? 'líquido' : 'bruto', imp: liq ? r2(pImp) : null, impEst, valor };
+  ger.push({ tipo: s.tipo, ov: s.ov, dt: s.dt, dtFat: s.dtFat, dtPrev: s.dtPrev, cli: base.cli, vend, valor });   /* gerencial: toda venda */
   if (!vend) { pend.push(Object.assign(base, { motivo: 'Sem vendedor no Controle de Pedidos nem no Omie' })); continue; }
   if (vs.length > 1) { pend.push(Object.assign(base, { motivo: 'Mais de um vendedor na venda — definir a divisão da comissão' })); continue; }
   if (NAO_VEND.test(vend)) { pend.push(Object.assign(base, { motivo: `Vendedor "${vend}" no Omie não é um vendedor — corrigir no pedido` })); continue; }
-  const partes = s.itens.map(x => { const f = fam(x.cod) || famPed, pct = f != null && T[f] != null ? +T[f] : null, b = r2(x.v);
+  const partes = s.itens.map(x => { const f = fam(x.cod) || famPed, pct = f != null && T[f] != null ? +T[f] : null, b = r2(x.v * (1 - pImp / 100));
     return { cod: x.cod, desc: x.desc, fam: f, pelaOV: !fam(x.cod) && !!famPed, pct, base: b, com: pct == null ? 0 : r2(b * pct / 100) }; });
   const semPct = partes.filter(p => p.pct == null);
   linhas.push(Object.assign({}, base, { partes, base: r2(partes.reduce((t, p) => t + (p.pct == null ? 0 : p.base), 0)), com: r2(partes.reduce((t, p) => t + p.com, 0)) }));
