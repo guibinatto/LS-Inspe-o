@@ -2,7 +2,7 @@
 """Coletor do Omie — SOMENTE LEITURA.
 
 Lê pedidos de venda (com itens), clientes, produtos, projetos, vendedores, notas fiscais,
-contas a receber (movimentos, para as comissões), ordens de serviço, contratos, departamentos, categorias, etapas de faturamento e famílias pela
+ordens de serviço, contratos, departamentos, categorias, etapas de faturamento e famílias pela
 API do Omie e grava cada um em JSON, para o painel importar. Lê também o módulo de CRM
 (oportunidades, contas e tabelas de apoio), usado até a migração para o Ploomes.
 
@@ -49,9 +49,6 @@ PERMITIDOS = {
     'notas':      ('produtos/nfconsultar/', 'ListarNF',        'nfCadastro',               100, {}),
     'os':         ('servicos/os/',         'ListarOS',         'osCadastro',               100, {}),
     'contratos':  ('servicos/contrato/',   'ListarContratos',  'contratoCadastro',         100, {}),
-    # contas a receber com a data e o valor do recebimento (para as comissões, que são pagas no recebimento);
-    # paginação própria do módulo financeiro (nPagina/nRegPorPagina/nTotPaginas)
-    'receber':    ('financas/mf/',         'ListarMovimentos', 'movimentos',               500, {'cTpLancamento': 'CR'}),
     # cadastros auxiliares, para traduzir códigos em nomes (omie_para_planilha.py)
     'departamentos': ('geral/departamentos/', 'ListarDepartamentos',     'departamentos',      500, {}),
     'categorias':    ('geral/categorias/',    'ListarCategorias',        'categoria_cadastro', 500, {}),
