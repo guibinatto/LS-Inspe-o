@@ -12214,16 +12214,20 @@ function comPreparar(P){
   (P.linhas||[]).forEach(x=>{ const v=vendedor(x.vend);
     if(anal.has(v)&&!(todasMetasVend()||[]).some(m=>m.vend===v)){ Pd.push(Object.assign({},x,{vendN:v,motivo:`${v} é analista comercial (sem comissão) — confirmar o vendedor do pedido`})); return; }
     L.push(Object.assign({},x,{vendN:v})); });
-  return {geradoEm:P.geradoEm,corte:P.corte,linhas:L,pend:Pd}; }
+  return {geradoEm:P.geradoEm,corte:P.corte,linhas:L,pend:Pd,ger:P.ger||null}; }
 function comMeses(){ const D=COM.dados; if(!D)return []; return [...new Set(D.linhas.concat(D.pend).map(x=>(x.dtPag||'').slice(0,7)).filter(Boolean))].sort(); }
 const comNoMes=x=>!COM.mes||(COM.mes.length===4?(x.dtPag||'').startsWith(COM.mes):(x.dtPag||'').slice(0,7)===COM.mes);
 const comRotMes=k=>!k?'todo o período':k.length===4?`ano de ${k}`:kMes(k);
-function comFiltrado(){ const D=COM.dados; return {L:D.linhas.filter(comNoMes),P:D.pend.filter(comNoMes)}; }
+function comFiltrado(){ const D=COM.dados; return {L:D.linhas.filter(comNoMes),P:D.pend.filter(comNoMes),G:(D.ger||[]).filter(comNoMes)}; }
+/* comissão gerencial (config: CFG.comissao.gerencial = {nome, pct}): % sobre todo recebimento de venda do período */
+function comGer(G){ const g=(CFG.comissao||{}).gerencial; if(!g||!g.nome||!(+g.pct>0)||!COM.dados||!COM.dados.ger)return null;
+  const pago=somar(G,x=>x.pago); return {nome:g.nome,pct:+g.pct,n:G.length,pago,com:Math.round(pago*g.pct)/100,itens:G}; }
 function comPorVend(L){ const g=new Map();
   L.forEach(x=>{ const o=g.get(x.vendN)||{k:x.vendN,n:0,pago:0,base:0,com:0,itens:[]}; o.n++; o.pago+=x.pago; o.base+=x.base; o.com+=x.com; o.itens.push(x); g.set(x.vendN,o); });
   return [...g.values()].sort((a,b)=>b.com-a.com); }
 const comNum=(v,c)=>v==null||isNaN(v)?'—':Number(v).toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:c==null?2:c});
-const comFams=x=>[...new Set((x.partes||[]).map(p=>p.fam?`${p.fam}${p.pelaOV?'*':''} ${comNum(p.pct,1)}%`:(p.cod||'?')+' s/ %'))].join(' · ');
+const comFamsL=x=>{ const m=new Map(); (x.partes||[]).forEach(p=>{ const f=p.fam?p.fam+(p.pelaOV?'*':''):(p.cod||'?'); if(!m.has(f))m.set(f,p.fam&&p.pct!=null?comNum(p.pct,1)+'%':'s/ %'); }); return [...m]; };
+const comFamsF=x=>comFamsL(x).map(e=>e[0]).join(' · '), comFamsP=x=>comFamsL(x).map(e=>e[1]).join(' · ');
 function comTabelaPct(){ const T=(CFG.comissao||{}).tabelas||{}, corte=(CFG.comissao||{}).corte;
   if(!T.antiga&&!T.nova)return '<div class="nota">Tabela de % por família ainda não configurada.</div>';
   const cods=[...new Set([...(T.antiga||[]),...(T.nova||[])].map(t=>t.cod))].sort();
@@ -12245,7 +12249,7 @@ VISTA.comissoes=function(){
       <p class="nota">Dados de ${fmtDH(new Date(X.em))}. Aberta, a aba fica disponível só nesta janela até você bloquear ou recarregar a página.</p>
       ${NUVEM.ok?`<div class="pl-bar"><button class="btn sec" type="button" onclick="comTrocarSenha()">Trocar senha</button><button class="btn sec" type="button" onclick="comCriarSenha(true)">Esqueci a senha (recriar)</button></div>`:''}`);
   const D=COM.dados, ms=comMeses(), anos=[...new Set(ms.map(m=>m.slice(0,4)))];
-  const {L,P}=comFiltrado(), V=comPorVend(L), tc=somar(L,x=>x.com), tb=somar(L,x=>x.base), tp=somar(P,x=>x.pago);
+  const {L,P,G}=comFiltrado(), V=comPorVend(L), GR=comGer(G), tc=somar(L,x=>x.com), tb=somar(L,x=>x.base), tp=somar(P,x=>x.pago);
   let h=topo+`<div class="com-barra"><label>Recebido em <select class="campo" onchange="COM.mes=this.value;render()">
       ${ms.slice().reverse().map(m=>`<option value="${m}"${m===COM.mes?' selected':''}>${kMes(m)}</option>`).join('')}
       ${anos.slice().reverse().map(a=>`<option value="${a}"${a===COM.mes?' selected':''}>Ano de ${a}</option>`).join('')}
@@ -12258,14 +12262,18 @@ VISTA.comissoes=function(){
     ${kpi('Comissão a pagar',fmtBRL(tc),`${comRotMes(COM.mes)} · ${fmtN(V.length)} vendedor(es)`,'lar')}
     ${kpi('Recebido comissionado',fmtBRL(tb),`${fmtN(L.length)} recebimento(s) · média ${tb?comNum(tc/tb*100,2):'0'}%`,'neutro')}
     ${kpi('Pendências',fmtN(P.length),P.length?`${fmtBRL(tp)} recebidos sem comissão calculada`:'nada pendente',P.length?'err':'ok')}
-    ${kpi('Maior comissão',V[0]?esc(nomeCurto(V[0].k)):'—',V[0]?fmtBRL(V[0].com):'','neutro')}</div>`;
+    ${GR?kpi('Comissão gerencial',fmtBRL(GR.com),`${esc(nomeCurto(GR.nome))} · ${comNum(GR.pct,2)}% sobre ${fmtBRL(GR.pago)}`,'neutro')
+        :kpi('Maior comissão',V[0]?esc(nomeCurto(V[0].k)):'—',V[0]?fmtBRL(V[0].com):'','neutro')}</div>`;
   h+=sec('Resumo por vendedor',`O que vai para o financeiro em ${esc(comRotMes(COM.mes))}. "Base" = parte do recebimento com % definido.`,'com-vend');
   h+=card('','',tab([{t:'Vendedor',f:1},{t:'Recebimentos',n:1},{t:'Recebido',n:1},{t:'Base',n:1},{t:'% médio',n:1},{t:'Comissão',n:1},{t:''}],
     V.map(v=>[esc(v.k),fmtN(v.n),fmtBRL(v.pago),fmtBRL(v.base),v.base?comNum(v.com/v.base*100,2)+'%':'—',`<b>${fmtBRL(v.com)}</b>`,`<button class="mini" onclick="comPDFVend(${esc(JSON.stringify(v.k))})">PDF</button>`])
     .concat(V.length?[['<b>Total</b>',`<b>${fmtN(L.length)}</b>`,`<b>${fmtBRL(somar(L,x=>x.pago))}</b>`,`<b>${fmtBRL(tb)}</b>`,tb?`<b>${comNum(tc/tb*100,2)}%</b>`:'—',`<b>${fmtBRL(tc)}</b>`,'']]:[])));
-  h+=sec('Recebimentos comissionados','Um recebimento por linha. Família: código da família e % aplicado; * = item sem família de venda no código, pago pela família do pedido (Controle de Pedidos).','com-det');
-  h+=card('','',tab([{t:'Recebido em'},{t:'Vendedor'},{t:'Cliente',f:1},{t:'Documento'},{t:'OV'},{t:'Pedido em'},{t:'Tabela'},{t:'Famílias'},{t:'Recebido',n:1},{t:'Base',n:1},{t:'Comissão',n:1}],
-    L.slice().sort((a,b)=>(a.vendN+a.dtPag).localeCompare(b.vendN+b.dtPag)).map(x=>[fmtData(new Date(x.dtPag+'T12:00')),esc(nomeCurto(x.vendN)),esc(x.cli),esc(`${x.tipo} ${x.doc} ${x.parc}`),esc(x.ov||'—'),x.dtPed?fmtData(new Date(x.dtPed+'T12:00')):'—',x.tabela,`<small>${esc(comFams(x))}</small>`,fmtBRL(x.pago),fmtBRL(x.base),`<b>${fmtBRL(x.com)}</b>`]),520));
+  if(GR){ h+=sec(`Comissão gerencial — ${esc(GR.nome)}`,`${comNum(GR.pct,2)}% sobre <b>todo</b> o recebido de vendas no período (produtos, serviços, locação e revenda), sem depender de vendedor, nota ou família — inclusive o que está em pendência para os vendedores. Adiantamentos de cliente ficam fora.`,'com-ger');
+    h+=card('','',`<div class="g g4 kpis-2">${kpi('Recebido de vendas',fmtBRL(GR.pago),`${fmtN(GR.n)} recebimento(s)`,'neutro')}${kpi('Percentual',comNum(GR.pct,2)+'%','gerencial','neutro')}${kpi('Comissão gerencial',fmtBRL(GR.com),comRotMes(COM.mes),'lar')}${kpi('Total a pagar',fmtBRL(tc+GR.com),'vendedores + gerencial','neutro')}</div>
+      <div class="pl-bar"><button class="mini" onclick="comPDFGer()">PDF gerencial</button></div>`); }
+  h+=sec('Recebimentos comissionados','Um recebimento por linha. Família: código da família do item (vários itens = várias famílias, na mesma ordem do %); * = item sem família de venda no código, pago pela família do pedido (Controle de Pedidos).','com-det');
+  h+=card('','',tab([{t:'Recebido em'},{t:'Vendedor'},{t:'Cliente',f:1},{t:'Documento'},{t:'OV'},{t:'Pedido em'},{t:'Tabela'},{t:'Família'},{t:'%',n:1},{t:'Recebido',n:1},{t:'Base',n:1},{t:'Comissão',n:1}],
+    L.slice().sort((a,b)=>(a.vendN+a.dtPag).localeCompare(b.vendN+b.dtPag)).map(x=>[fmtData(new Date(x.dtPag+'T12:00')),esc(nomeCurto(x.vendN)),esc(x.cli),esc(`${x.tipo} ${x.doc} ${x.parc}`),esc(x.ov||'—'),x.dtPed?fmtData(new Date(x.dtPed+'T12:00')):'—',x.tabela,`<small>${esc(comFamsF(x))}</small>`,`<small>${esc(comFamsP(x))}</small>`,fmtBRL(x.pago),fmtBRL(x.base),`<b>${fmtBRL(x.com)}</b>`]),520));
   h+=sec('Pendências — recebido sem comissão calculada','O financeiro decide antes de pagar: corrigir o cadastro no Omie/Controle (entra sozinho na próxima atualização) ou lançar à parte.','com-pend');
   h+=card('','',tab([{t:'Recebido em'},{t:'Cliente',f:1},{t:'Documento'},{t:'OV'},{t:'Vendedor'},{t:'Valor',n:1},{t:'Motivo',f:1}],
     P.slice().sort((a,b)=>(a.dtPag||'').localeCompare(b.dtPag||'')).map(x=>[x.dtPag?fmtData(new Date(x.dtPag+'T12:00')):'—',esc(x.cli),esc(`${x.tipo} ${x.doc} ${x.parc}`),esc(x.ov||'—'),esc(x.vendN||x.vend||'—'),fmtBRL(x.pago),esc(x.motivo)]),420));
@@ -12277,7 +12285,7 @@ function comDefinirCorte(){ const C=CFG.comissao||{};
     CFG.comissao=Object.assign({},C,{corte:String(fd.d||'')||null}); render(); nuvemGravar(false); aviso('Data salva. O cálculo muda na próxima atualização (↻).',7000); },'Salvar'); }
 
 /* ---------- relatórios: PDF geral, PDF por vendedor e Excel ---------- */
-function comLinhasDet(L){ return L.slice().sort((a,b)=>(a.dtPag||'').localeCompare(b.dtPag||'')).map(x=>[x.dtPag?fmtData(new Date(x.dtPag+'T12:00')):'',x.cli,`${x.tipo} ${x.doc} ${x.parc}`.trim(),x.ov||'—',comFams(x),fmtBRL(x.pago),fmtBRL(x.base),fmtBRL(x.com)]); }
+function comLinhasDet(L){ return L.slice().sort((a,b)=>(a.dtPag||'').localeCompare(b.dtPag||'')).map(x=>[x.dtPag?fmtData(new Date(x.dtPag+'T12:00')):'',x.cli,`${x.tipo} ${x.doc} ${x.parc}`.trim(),x.ov||'—',comFamsF(x),comFamsP(x),fmtBRL(x.pago),fmtBRL(x.base),fmtBRL(x.com)]); }
 /* PDF desenhado em texto (jsPDF): nítido, pesquisável e leve — sem imagem da tela */
 function comPDF(tit,sub,blocos){
   const pdf=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4',compress:true});
@@ -12317,12 +12325,14 @@ function comPDF(tit,sub,blocos){
   /* "página x de y" depois de saber o total */
   for(let i=1;i<=pag;i++){ pdf.setPage(i); pdf.setFontSize(7.5); pdf.setTextColor(120); pdf.text(`Página ${i} de ${pag}`,W-mx,H-6,{align:'right'}); }
   return pdf.output('blob'); }
-const COM_COLS_DET=[{t:'Recebido em',w:17},{t:'Cliente',w:52},{t:'Documento',w:24},{t:'OV',w:12},{t:'Famílias e %',w:46},{t:'Recebido',w:20,n:1},{t:'Base',w:20,n:1},{t:'Comissão',w:19,n:1}];
+const COM_COLS_DET=[{t:'Recebido em',w:17},{t:'Cliente',w:52},{t:'Documento',w:24},{t:'OV',w:12},{t:'Família',w:30},{t:'%',w:16,n:1},{t:'Recebido',w:20,n:1},{t:'Base',w:20,n:1},{t:'Comissão',w:19,n:1}];
 const COM_COLS_PEND=[{t:'Recebido em',w:17},{t:'Cliente',w:48},{t:'Documento',w:24},{t:'OV',w:12},{t:'Vendedor',w:24},{t:'Valor',w:20,n:1},{t:'Motivo',w:75}];
 const comPendLinhas=P=>P.slice().sort((a,b)=>(a.dtPag||'').localeCompare(b.dtPag||'')).map(x=>[x.dtPag?fmtData(new Date(x.dtPag+'T12:00')):'',x.cli,`${x.tipo} ${x.doc} ${x.parc}`.trim(),x.ov||'—',x.vendN||x.vend||'—',fmtBRL(x.pago),x.motivo]);
-function comPdfGeral(){ const {L,P}=comFiltrado(), V=comPorVend(L), tc=somar(L,x=>x.com), tb=somar(L,x=>x.base);
+function comPdfGeral(){ const {L,P,G}=comFiltrado(), V=comPorVend(L), GR=comGer(G), tc=somar(L,x=>x.com), tb=somar(L,x=>x.base);
   return comPDF('Comissões dos vendedores — relatório geral',`Recebimentos de ${comRotMes(COM.mes)} · comissão no recebimento, % por família${COM.dados.corte?` (tabela nova a partir de ${fmtData(new Date(COM.dados.corte+'T12:00'))})`:' (tabela antiga)'} · dados de ${fmtDH(new Date(COM.dados.geradoEm))}`,[
-    {kpis:[['Comissão a pagar',fmtBRL(tc)],['Recebido comissionado',fmtBRL(tb)],['Vendedores',fmtN(V.length)],['Pendências',`${fmtN(P.length)} · ${fmtBRL(somar(P,x=>x.pago))}`]]},
+    {kpis:[['Comissão vendedores',fmtBRL(tc)],...(GR?[['Comissão gerencial',fmtBRL(GR.com)],['Total a pagar',fmtBRL(tc+GR.com)]]:[['Recebido comissionado',fmtBRL(tb)],['Vendedores',fmtN(V.length)]]),['Pendências',`${fmtN(P.length)} · ${fmtBRL(somar(P,x=>x.pago))}`]]},
+    ...(GR?[{titulo:`Comissão gerencial — ${GR.nome}`,nota:`${comNum(GR.pct,2)}% sobre todo o recebido de vendas no período, sem depender de vendedor, nota ou família. Adiantamentos de cliente ficam fora.`,
+      cols:[{t:'Gerente',w:60},{t:'Recebimentos',w:20,n:1},{t:'Recebido de vendas',w:30,n:1},{t:'%',w:14,n:1},{t:'Comissão',w:28,n:1}],linhas:[[GR.nome,fmtN(GR.n),fmtBRL(GR.pago),comNum(GR.pct,2)+'%',fmtBRL(GR.com)]]}]:[]),
     {titulo:'Resumo por vendedor',cols:[{t:'Vendedor',w:60},{t:'Recebimentos',w:20,n:1},{t:'Recebido',w:28,n:1},{t:'Base',w:28,n:1},{t:'% médio',w:18,n:1},{t:'Comissão',w:28,n:1}],total:true,
       linhas:V.map(v=>[v.k,fmtN(v.n),fmtBRL(v.pago),fmtBRL(v.base),v.base?comNum(v.com/v.base*100,2)+'%':'—',fmtBRL(v.com)]).concat([['Total',fmtN(L.length),fmtBRL(somar(L,x=>x.pago)),fmtBRL(tb),tb?comNum(tc/tb*100,2)+'%':'—',fmtBRL(tc)]])},
     ...V.map(v=>({titulo:`${v.k} — ${fmtBRL(v.com)}`,cols:COM_COLS_DET,linhas:comLinhasDet(v.itens)})),
@@ -12331,8 +12341,16 @@ function comPdfVend(v){ const {P}=comFiltrado(), pv=P.filter(x=>x.vendN===v.k);
   return comPDF(`Comissão — ${v.k}`,`Recebimentos de ${comRotMes(COM.mes)} · comissão no recebimento, % por família · dados de ${fmtDH(new Date(COM.dados.geradoEm))}`,[
     {kpis:[['Comissão a pagar',fmtBRL(v.com)],['Recebido comissionado',fmtBRL(v.base)],['Recebimentos',fmtN(v.n)],['% médio',v.base?comNum(v.com/v.base*100,2)+'%':'—']]},
     {titulo:'Recebimentos comissionados',nota:'Família: código e % aplicado; * = item sem família de venda no código, pago pela família do pedido.',cols:COM_COLS_DET,total:true,
-      linhas:comLinhasDet(v.itens).concat([['Total','','','','',fmtBRL(v.pago),fmtBRL(v.base),fmtBRL(v.com)]])},
+      linhas:comLinhasDet(v.itens).concat([['Total','','','','','',fmtBRL(v.pago),fmtBRL(v.base),fmtBRL(v.com)]])},
     ...(pv.length?[{titulo:'Pendências deste vendedor',nota:'Recebido sem comissão calculada — não entra no total.',cols:COM_COLS_PEND,linhas:comPendLinhas(pv)}]:[])]); }
+const COM_COLS_GER=[{t:'Recebido em',w:17},{t:'Cliente',w:60},{t:'Documento',w:24},{t:'OV',w:12},{t:'Vendedor',w:30},{t:'Recebido',w:22,n:1},{t:'Comissão',w:20,n:1}];
+function comPdfGer(GR){ return comPDF(`Comissão gerencial — ${GR.nome}`,`Recebimentos de ${comRotMes(COM.mes)} · ${comNum(GR.pct,2)}% sobre todo o recebido de vendas · dados de ${fmtDH(new Date(COM.dados.geradoEm))}`,[
+    {kpis:[['Comissão gerencial',fmtBRL(GR.com)],['Recebido de vendas',fmtBRL(GR.pago)],['Recebimentos',fmtN(GR.n)],['Percentual',comNum(GR.pct,2)+'%']]},
+    {titulo:'Recebimentos de vendas',nota:'Produtos, serviços, locação e revenda (Omie, categorias 1.01.x). Adiantamentos de cliente ficam fora.',cols:COM_COLS_GER,total:true,
+      linhas:GR.itens.slice().sort((a,b)=>(a.dtPag||'').localeCompare(b.dtPag||'')).map(x=>[x.dtPag?fmtData(new Date(x.dtPag+'T12:00')):'',x.cli,`${x.tipo} ${x.doc} ${x.parc}`.trim(),x.ov||'—',x.vend||'—',fmtBRL(x.pago),fmtBRL(Math.round(x.pago*GR.pct)/100)])
+        .concat([['Total','','','','',fmtBRL(GR.pago),fmtBRL(GR.com)]])}]); }
+async function comPDFGer(){ if(!COM.dados)return; try{ await _libsPDF(); const GR=comGer(comFiltrado().G); if(GR)baixarBlob(comPdfGer(GR),`Comissao-Gerencial-${comArq(GR.nome)}-${comArq(comRotMes(COM.mes))}.pdf`); }
+  catch(e){ aviso('Não consegui gerar o PDF ('+(e&&e.message||'erro')+').'); } }
 const comArq=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'');
 let _COM_GER=false;
 async function comRelatorios(){ if(!COM.dados||_COM_GER)return; _COM_GER=true;
@@ -12340,29 +12358,34 @@ async function comRelatorios(){ if(!COM.dados||_COM_GER)return; _COM_GER=true;
     const {L}=comFiltrado(), V=comPorVend(L), per=comArq(comRotMes(COM.mes));
     baixarBlob(comPdfGeral(),`Comissoes-Geral-${per}.pdf`);
     for(const v of V){ await new Promise(r=>setTimeout(r,350)); baixarBlob(comPdfVend(v),`Comissao-${comArq(v.k)}-${per}.pdf`); }
+    const GR=comGer(comFiltrado().G); if(GR){ await new Promise(r=>setTimeout(r,350)); baixarBlob(comPdfGer(GR),`Comissao-Gerencial-${comArq(GR.nome)}-${per}.pdf`); }
     await new Promise(r=>setTimeout(r,350)); comExcel();
-    aviso(`Relatório geral, ${V.length} por vendedor e a planilha prontos para salvar.`,8000);
+    aviso(`Relatório geral, ${V.length} por vendedor${GR?', o gerencial':''} e a planilha prontos para salvar.`,8000);
   }catch(e){ console.error(e); aviso('Não consegui gerar os PDFs ('+(e&&e.message||'erro')+').'); }
   finally{ _COM_GER=false; } }
 async function comPDFVend(k){ if(!COM.dados)return; try{ await _libsPDF(); const v=comPorVend(comFiltrado().L).find(x=>x.k===k); if(v)baixarBlob(comPdfVend(v),`Comissao-${comArq(k)}-${comArq(comRotMes(COM.mes))}.pdf`); }
   catch(e){ aviso('Não consegui gerar o PDF ('+(e&&e.message||'erro')+').'); } }
-function comExcel(){ if(!COM.dados)return; const {L,P}=comFiltrado(), V=comPorVend(L), wb=XLSX.utils.book_new();
+function comExcel(){ if(!COM.dados)return; const {L,P,G}=comFiltrado(), V=comPorVend(L), GR=comGer(G), wb=XLSX.utils.book_new();
   const add=(n,cab,rows)=>{ const ws=XLSX.utils.aoa_to_sheet([cab,...rows]); ws['!cols']=cab.map(()=>({wch:16})); XLSX.utils.book_append_sheet(wb,ws,n.slice(0,31)); };
-  const det=x=>[x.dtPag,x.vendN,x.cli,x.tipo,x.doc,x.parc,x.ov,x.dtPed,x.tabela,comFams(x),x.pago,x.base,x.com];
-  const cabD=['Recebido em','Vendedor','Cliente','Tipo','Documento','Parcela','OV','Pedido em','Tabela','Famílias e %','Recebido','Base','Comissão'];
-  add('Geral',['Vendedor','Recebimentos','Recebido','Base','Comissão'],V.map(v=>[v.k,v.n,v.pago,v.base,v.com]).concat([['Total',L.length,somar(L,x=>x.pago),somar(L,x=>x.base),somar(L,x=>x.com)]]));
+  const det=x=>[x.dtPag,x.vendN,x.cli,x.tipo,x.doc,x.parc,x.ov,x.dtPed,x.tabela,comFamsF(x),comFamsP(x),x.pago,x.base,x.com];
+  const cabD=['Recebido em','Vendedor','Cliente','Tipo','Documento','Parcela','OV','Pedido em','Tabela','Família','%','Recebido','Base','Comissão'];
+  add('Geral',['Vendedor','Recebimentos','Recebido','Base','Comissão'],V.map(v=>[v.k,v.n,v.pago,v.base,v.com]).concat([['Total vendedores',L.length,somar(L,x=>x.pago),somar(L,x=>x.base),somar(L,x=>x.com)]])
+    .concat(GR?[[`Gerencial — ${GR.nome} (${GR.pct}% sobre todo o recebido de vendas)`,GR.n,GR.pago,GR.pago,GR.com],['Total a pagar','','','',somar(L,x=>x.com)+GR.com]]:[]));
   add('Recebimentos',cabD,L.map(det));
   add('Itens',['Recebido em','Vendedor','Documento','OV','Código do item','Descrição','Família','Pela família do pedido','%','Base do item','Comissão do item'],
     L.flatMap(x=>(x.partes||[]).map(p=>[x.dtPag,x.vendN,`${x.tipo} ${x.doc} ${x.parc}`,x.ov,p.cod,p.desc,p.fam,p.pelaOV?'sim':'',p.pct,p.base,p.com])));
-  const usados=new Set(['Geral','Recebimentos','Itens','Pendências']);
+  if(GR)add('Gerencial',['Recebido em','Cliente','Tipo','Documento','Parcela','OV','Vendedor','Recebido','%','Comissão gerencial'],
+    GR.itens.map(x=>[x.dtPag,x.cli,x.tipo,x.doc,x.parc,x.ov,x.vend,x.pago,GR.pct,Math.round(x.pago*GR.pct)/100]).concat([['Total','','','','','','',GR.pago,GR.pct,GR.com]]));
+  const usados=new Set(['Geral','Recebimentos','Itens','Pendências','Gerencial']);
   V.forEach(v=>{ let n=comArq(nomeCurto(v.k)).slice(0,28)||'Vendedor', i=2; while(usados.has(n))n=n.slice(0,26)+'-'+(i++); usados.add(n);
-    add(n,cabD,v.itens.map(det).concat([['Total','','','','','','','','','',v.pago,v.base,v.com]])); });
+    add(n,cabD,v.itens.map(det).concat([['Total','','','','','','','','','','',v.pago,v.base,v.com]])); });
   add('Pendências',['Recebido em','Cliente','Tipo','Documento','Parcela','OV','Vendedor','Valor','Motivo'],P.map(x=>[x.dtPag,x.cli,x.tipo,x.doc,x.parc,x.ov,x.vendN||x.vend,x.pago,x.motivo]));
   add('Leia-me',['Item','Descrição'],[['Período',comRotMes(COM.mes)],['Gerado em',fmtDH(new Date())],['Dados de',fmtDH(new Date(COM.dados.geradoEm))],
     ['Regra','Comissão no recebimento (Omie, contas a receber, categorias 1.01.01/02/03/99). Rateio pelos itens da NF; % da família pelo código do item; item sem família de venda usa a família do pedido no Controle de Pedidos.'],
     ['Tabela',COM.dados.corte?`Nova para pedidos incluídos a partir de ${COM.dados.corte}; antes, a antiga.`:'Antiga (data de início da nova não definida).'],
     ['Analistas','Analistas comerciais não comissionam; recebimento com analista como vendedor vai para Pendências.'],
-    ['Pendências','Não entram nos totais: o financeiro decide.']]);
+    ['Pendências','Não entram nos totais dos vendedores: o financeiro decide.'],
+    ...(GR?[['Gerencial',`${GR.nome}: ${GR.pct}% sobre todo o recebido de vendas do período (categorias 1.01.x), inclusive o que está em pendência para os vendedores; adiantamentos de cliente ficam fora.`]]:[])]);
   baixarBlob(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array',compression:true})],{type:XLSX_MIME}),`Comissoes-${comArq(comRotMes(COM.mes))}.xlsx`); }
 
 /* ---------- exportar ---------- */

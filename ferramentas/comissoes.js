@@ -58,7 +58,7 @@ const CAT_OK = { '1.01.01': 'Venda de produtos fabricados', '1.01.02': 'Serviço
 const CAT_FAM = { '1.01.02': '011', '1.01.03': '020' };   /* serviço e locação sem NF de produto */
 const r2 = v => Math.round(v * 100) / 100;
 
-const linhas = [], pend = [];
+const linhas = [], pend = [], ger = [];
 for (const m of rec) {
   const d = m.detalhes || {}, z = m.resumo || {};
   if (d.cStatus === 'CANCELADO') continue;
@@ -86,6 +86,8 @@ for (const m of rec) {
   const famPed = ct && ct.fam ? ABREV[ct.fam.toUpperCase()] || null : null;
   const ref = dtPed || base.dtEmi, qual = corte && ref && ref >= corte ? 'nova' : 'antiga', T = TAB[qual] || {};
   Object.assign(base, { ov, dtPed, vend, origemV, famPed: ct ? ct.fam : '', tabela: qual });
+  /* comissão gerencial: % sobre todo recebimento de venda, sem depender de vendedor, NF ou família */
+  ger.push({ dtPag: base.dtPag, cli: base.cli, tipo: base.tipo, doc: base.doc, parc: base.parc, cat: base.cat, ov, vend, pago: base.pago });
   if (!vend) { pend.push(Object.assign(base, { motivo: 'Sem vendedor na OV nem no título' })); continue; }
   if (vs.length > 1) { pend.push(Object.assign(base, { motivo: 'Mais de um vendedor no pedido — definir a divisão da comissão' })); continue; }
   if (NAO_VEND.test(vend)) { pend.push(Object.assign(base, { motivo: `Vendedor "${vend}" no Omie não é um vendedor — corrigir na OV/título` })); continue; }
@@ -101,7 +103,7 @@ for (const m of rec) {
   if (semPct.length) pend.push(Object.assign({}, base, { partes: undefined, pago: r2(semPct.reduce((s, p) => s + p.base, 0)),
     motivo: `Família sem % na tabela ${qual}: ${[...new Set(semPct.map(p => p.fam || p.cod || '?'))].join(', ')}` }));
 }
-const pacote = { v: 1, geradoEm: new Date().toISOString(), corte, linhas, pend };
+const pacote = { v: 1, geradoEm: new Date().toISOString(), corte, linhas, pend, ger };
 
 /* cifra: AES-256-GCM com chave aleatória; a chave vai cifrada com RSA-OAEP-SHA256 (WebCrypto abre) */
 const pub = crypto.createPublicKey({ key: Buffer.from(CO.chave.pub, 'base64'), format: 'der', type: 'spki' });

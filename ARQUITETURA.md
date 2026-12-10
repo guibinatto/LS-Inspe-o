@@ -481,3 +481,5 @@ A pedido do diretor comercial: "Em negociação" passou de 20% para 50% e "Obra 
   - A aba nunca entra em relatórios prontos, apresentação ou e-mail.
   - Trocar a senha mantém a chave. "Esqueci a senha" recria a chave, e os dados voltam na atualização seguinte.
 - **Relatório**: "Gerar relatório" baixa um PDF geral (resumo, detalhe por vendedor e pendências), um PDF por vendedor e um Excel (geral, recebimentos, itens, uma aba por vendedor, pendências, leia-me). O PDF é desenhado em texto com o jsPDF.
+
+**Comissão gerencial (10/12/26):** `CFG.comissao.gerencial = {nome, pct}` (hoje 0,5%). O pacote cifrado leva `ger`: todo recebimento de venda (categorias 1.01.x), com ou sem vendedor/NF/família; adiantamentos (1.04.01) ficam fora. A aba mostra KPI e seção próprios, o PDF geral traz o bloco gerencial e o total a pagar, há um PDF gerencial à parte e a aba "Gerencial" no Excel. Família e % aparecem em colunas separadas na tela, nos PDFs e no Excel.
