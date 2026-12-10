@@ -12365,7 +12365,7 @@ function comPDF(tit,sub,blocos){
       b.kpis.forEach(([r,v],i)=>{ const x=mx+i*(w+3); pdf.setDrawColor(225); pdf.setFillColor(250,250,250); pdf.roundedRect(x,y,w,15,1.5,1.5,'FD');
         pdf.setFontSize(7.5); pdf.setTextColor(110); pdf.text(r.toUpperCase(),x+3,y+5); pdf.setFont('helvetica','bold'); pdf.setFontSize(12); pdf.setTextColor(30); pdf.text(v,x+3,y+12); pdf.setFont('helvetica','normal'); });
       y+=20; return; }
-    if(b.titulo){ if(y+16>H-14)nova(); pdf.setFont('helvetica','bold'); pdf.setFontSize(10.5); pdf.setTextColor(30); pdf.text(b.titulo,mx,y+4);
+    if(b.titulo){ if(y+(b.cols?30:16)>H-14)nova(); pdf.setFont('helvetica','bold'); pdf.setFontSize(10.5); pdf.setTextColor(30); pdf.text(b.titulo,mx,y+4);
       if(b.nota){ pdf.setFont('helvetica','normal'); pdf.setFontSize(7.5); pdf.setTextColor(110); pdf.text(pdf.splitTextToSize(b.nota,W-2*mx),mx,y+8.5); y+=4; }
       pdf.setFont('helvetica','normal'); y+=8; }
     if(b.cols){ const tw=W-2*mx, tot=b.cols.reduce((s,c)=>s+c.w,0), ws=b.cols.map(c=>c.w/tot*tw);
@@ -12388,6 +12388,9 @@ function comPDF(tit,sub,blocos){
 const COM_COLS_DET=[{t:'Data',w:17},{t:'Venda',w:22},{t:'Cliente',w:62},{t:'Família',w:30},{t:'%',w:16,n:1},{t:'Valor da venda',w:22,n:1},{t:'Base',w:20,n:1},{t:'Comissão',w:19,n:1}];
 const COM_COLS_PEND=[{t:'Data',w:17},{t:'Venda',w:22},{t:'Cliente',w:52},{t:'Vendedor',w:26},{t:'Valor',w:20,n:1},{t:'Motivo',w:75}];
 const comPendLinhas=P=>P.slice().sort(comOrd).map(x=>[comDt(x),comVenda(x),x.cli,x.vendN||x.vend||'—',fmtBRL(x.valor),x.motivo]);
+/* linha de total das tabelas do PDF (fica destacada em laranja claro) */
+const comTotDet=I=>[`Total (${fmtN(I.length)})`,'','','','',fmtBRL(somar(I,x=>x.valor)),fmtBRL(somar(I,x=>x.base)),fmtBRL(somar(I,x=>x.com))];
+const comPendTab=P=>P.length?{total:true,linhas:comPendLinhas(P).concat([[`Total (${fmtN(P.length)})`,'','','',fmtBRL(somar(P,x=>x.valor)),'']])}:{linhas:[]};
 const comSubTab=()=>COM.dados.corte?` (tabela nova a partir de ${fmtData(new Date(COM.dados.corte+'T12:00'))})`:' (tabela antiga)';
 function comPdfGeral(){ const {L,P,G}=comFiltrado(), V=comPorVend(L), GR=comGer(G), tc=somar(L,x=>x.com), tb=somar(L,x=>x.base);
   return comPDF('Comissões dos vendedores — relatório geral',`Vendas de ${comRotMes(COM.mes)} · comissão por venda, % por família${comSubTab()} · dados de ${fmtDH(new Date(COM.dados.geradoEm))}`,[
@@ -12396,14 +12399,14 @@ function comPdfGeral(){ const {L,P,G}=comFiltrado(), V=comPorVend(L), GR=comGer(
       cols:[{t:'Gerente',w:60},{t:'Vendas',w:20,n:1},{t:'Valor vendido',w:30,n:1},{t:'%',w:14,n:1},{t:'Comissão',w:28,n:1}],linhas:[[GR.nome,fmtN(GR.n),fmtBRL(GR.valor),comNum(GR.pct,2)+'%',fmtBRL(GR.com)]]}]:[]),
     {titulo:'Resumo por vendedor',cols:[{t:'Vendedor',w:60},{t:'Vendas',w:20,n:1},{t:'Valor vendido',w:28,n:1},{t:'Base',w:28,n:1},{t:'% médio',w:18,n:1},{t:'Comissão',w:28,n:1}],total:true,
       linhas:V.map(v=>[v.k,fmtN(v.n),fmtBRL(v.valor),fmtBRL(v.base),v.base?comNum(v.com/v.base*100,2)+'%':'—',fmtBRL(v.com)]).concat([['Total',fmtN(L.length),fmtBRL(somar(L,x=>x.valor)),fmtBRL(tb),tb?comNum(tc/tb*100,2)+'%':'—',fmtBRL(tc)]])},
-    ...V.map(v=>({titulo:`${v.k} — ${fmtBRL(v.com)}`,cols:COM_COLS_DET,linhas:comLinhasDet(v.itens)})),
-    {titulo:'Pendências (venda sem comissão calculada)',nota:'Não entram no total acima. Corrigir o cadastro no Omie/Controle de Pedidos ou decidir à parte.',cols:COM_COLS_PEND,linhas:comPendLinhas(P)}]); }
+    ...V.map(v=>({titulo:`${v.k} — ${fmtBRL(v.com)}`,cols:COM_COLS_DET,total:true,linhas:comLinhasDet(v.itens).concat([comTotDet(v.itens)])})),
+    {titulo:'Pendências (venda sem comissão calculada)',nota:'Não entram no total acima. Corrigir o cadastro no Omie/Controle de Pedidos ou decidir à parte.',cols:COM_COLS_PEND,...comPendTab(P)}]); }
 function comPdfVend(v){ const {P}=comFiltrado(), pv=P.filter(x=>x.vendN===v.k);
   return comPDF(`Comissão — ${v.k}`,`Vendas de ${comRotMes(COM.mes)} · comissão por venda, % por família${comSubTab()} · dados de ${fmtDH(new Date(COM.dados.geradoEm))}`,[
     {kpis:[['Comissão',fmtBRL(v.com)],['Vendas comissionadas',fmtBRL(v.base)],['Vendas',fmtN(v.n)],['% médio',v.base?comNum(v.com/v.base*100,2)+'%':'—']]},
     {titulo:'Vendas comissionadas',nota:'Família: código e % aplicado; * = item sem família de venda no código, pela família do pedido.',cols:COM_COLS_DET,total:true,
-      linhas:comLinhasDet(v.itens).concat([['Total','','','','',fmtBRL(v.valor),fmtBRL(v.base),fmtBRL(v.com)]])},
-    ...(pv.length?[{titulo:'Pendências deste vendedor',nota:'Venda sem comissão calculada — não entra no total.',cols:COM_COLS_PEND,linhas:comPendLinhas(pv)}]:[])]); }
+      linhas:comLinhasDet(v.itens).concat([comTotDet(v.itens)])},
+    ...(pv.length?[{titulo:'Pendências deste vendedor',nota:'Venda sem comissão calculada — não entra no total.',cols:COM_COLS_PEND,...comPendTab(pv)}]:[])]); }
 const COM_COLS_GER=[{t:'Data',w:17},{t:'Venda',w:22},{t:'Cliente',w:66},{t:'Vendedor',w:32},{t:'Valor da venda',w:24,n:1},{t:'Comissão',w:20,n:1}];
 function comPdfGer(GR){ return comPDF(`Comissão gerencial — ${GR.nome}`,`Vendas de ${comRotMes(COM.mes)} · ${comNum(GR.pct,2)}% sobre todas as vendas · dados de ${fmtDH(new Date(COM.dados.geradoEm))}`,[
     {kpis:[['Comissão gerencial',fmtBRL(GR.com)],['Valor vendido',fmtBRL(GR.valor)],['Vendas',fmtN(GR.n)],['Percentual',comNum(GR.pct,2)+'%']]},
