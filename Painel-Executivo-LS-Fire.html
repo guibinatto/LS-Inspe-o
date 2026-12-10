@@ -12208,14 +12208,16 @@ async function comAbrir(ev){ if(ev)ev.preventDefault(); if(COM.abrindo)return;
   finally{ COM.abrindo=false; render(); } }
 function comBloquear(){ COM.dados=null; COM.erro=''; render(); }
 /* nomes unificados; analista comercial não comissiona — a venda vai para pendências.
-   Quem tem comissão GERENCIAL (CFG.comissao.gerencial.nome) não comissiona como vendedor:
-   as vendas dele entram só na base gerencial. */
+   Quem tem comissão GERENCIAL (CFG.comissao.gerencial.nome) e quem está em CFG.comissao.semComissao
+   não comissionam como vendedor: as vendas deles entram só na base gerencial. */
 function comGerNome(){ const g=(CFG.comissao||{}).gerencial; return g&&g.nome?vendedor(g.nome):''; }
+/* fora da comissão de vendedor: o gerente e quem estiver em CFG.comissao.semComissao (nomes) */
+function comFora(){ const s=new Set(((CFG.comissao||{}).semComissao||[]).map(n=>vendedor(n))); const g=comGerNome(); if(g)s.add(g); return s; }
 function comPreparar(P){
-  const anal=new Set((todasMetasOrc()||[]).map(m=>m.orc).filter(Boolean)), gn=comGerNome();
+  const anal=new Set((todasMetasOrc()||[]).map(m=>m.orc).filter(Boolean)), fora=comFora();
   const L=[], Pd=[];
-  (P.pend||[]).forEach(x=>{ const v=x.vend?vendedor(x.vend):''; if(gn&&v===gn)return; Pd.push(Object.assign({},x,{vendN:v})); });
-  (P.linhas||[]).forEach(x=>{ const v=vendedor(x.vend); if(gn&&v===gn)return;
+  (P.pend||[]).forEach(x=>{ const v=x.vend?vendedor(x.vend):''; if(v&&fora.has(v))return; Pd.push(Object.assign({},x,{vendN:v})); });
+  (P.linhas||[]).forEach(x=>{ const v=vendedor(x.vend); if(fora.has(v))return;
     if(anal.has(v)&&!(todasMetasVend()||[]).some(m=>m.vend===v)){ Pd.push(Object.assign({},x,{vendN:v,motivo:`${v} é analista comercial (sem comissão) — confirmar o vendedor da venda`})); return; }
     L.push(Object.assign({},x,{vendN:v})); });
   return {v1:!(P.v>=2),geradoEm:P.geradoEm,corte:P.corte,linhas:L,pend:Pd,ger:P.ger||null}; }
